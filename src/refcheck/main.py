@@ -310,7 +310,9 @@ def check(
             '--pattern',
             help=(
                 "An old path to hunt for, e.g. 'old/path/'. It matches inside longer words, "
-                'so a renamed tool, subcommand or flag goes to --name.'
+                'so a renamed tool, subcommand or flag goes to --name. With --registry, another '
+                'repo reports a hit only where it names a gone path inside a listed repo, so text '
+                'that names no path is never reported there.'
             ),
             rich_help_panel='Pattern search',
         ),

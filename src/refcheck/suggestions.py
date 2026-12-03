@@ -95,8 +95,11 @@ class FileSuggestions:
         }
         variants.discard(basename)
 
+        variant_files: list[Path] = []
+        for variant in variants:
+            variant_files.extend(by_name.get(variant, []))
         # The index is sorted, so sorting the variants' files keeps index order.
-        for f in sorted(f for variant in variants for f in by_name.get(variant, [])):
+        for f in sorted(variant_files):
             add_suggestion(str(f), 'name variant')
 
         # 3. Fuzzy match using difflib (only if few suggestions so far).

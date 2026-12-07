@@ -1,7 +1,7 @@
 """Tests for the move sweep run across repos rather than in one.
 
-The reporting rule is the whole question. A basename swept over ninety repos
-hits unrelated files in unrelated projects, and three of refcheck's first five
+The reporting rule is the whole question. A basename swept over every listed
+repo hits unrelated files in unrelated projects, and three of refcheck's first five
 findings being its own bugs is why it went unused. So every shape that must stay
 silent gets its own test, beside the ones that must fire.
 """
@@ -366,7 +366,7 @@ class TestWhatWasNotSwept:
         assert result.scanned == 1
 
     def test_no_patterns_reads_no_repo(self, two_repos):
-        """Reporting a clean 90 after reading no files is the false clean, not a pass."""
+        """Reporting every repo clean after reading no files is the false clean, not a pass."""
         upstream, consumer = two_repos
         (consumer / 'config.yml').write_text(f'versions_file: {upstream}/versions.json\n')
 

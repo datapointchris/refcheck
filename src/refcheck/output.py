@@ -264,12 +264,13 @@ def print_sweep(
 
     Paths are printed absolute rather than repo-relative. Every other refcheck
     run prints relative to the tree you are standing in, and this one is the
-    exception because it is standing in none of them: 90 repo-relative paths
-    with no repo in front of them are not something a reader can open.
+    exception because it is standing in none of them: repo-relative paths from
+    every listed repo, with no repo in front of them, are not something a
+    reader can open.
 
     What was not swept is printed too. A registry naming a path this machine
-    does not hold is drift of its own, and a sweep reporting a clean 60 repos
-    when the caller expected 90 is the false clean this tool exists to avoid.
+    does not hold is drift of its own, and a sweep reporting fewer clean repos
+    than the registry lists is the false clean this tool exists to avoid.
 
     `by_name` says the sweep looked for old names rather than moved paths, and
     `filenames` that it also looked for old filenames cited alone. Both change

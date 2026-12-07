@@ -395,7 +395,7 @@ def check(
 
     # The sweep needs old paths to look for, and the source/bash checks are not
     # one: validating another repo's references is that repo's own run. Saying
-    # so beats parsing into a walk of 90 repos that asks them nothing.
+    # so beats parsing into a walk of every listed repo that asks them nothing.
     if registry and not (pattern or check_moves or moves_since or name):
         print(
             'refcheck: --registry sweeps other repos for what a move or a rename left behind, '

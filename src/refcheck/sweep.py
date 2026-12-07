@@ -158,12 +158,13 @@ def across_repos(
     flag has, because it is designed against the case it was invented for. Each
     repo still reads its own declared exclusions, with the flag's added on top —
     which of a repo's directories hold generated output is a fact only that repo
-    knows, and it stays that way across ninety of them.
+    knows, and it stays that way however many repos the registry lists.
     """
     sweep = SweepResult(unusable=list(registry.unusable), source_root=source_root)
 
     # Nothing moved, so no repo is asked anything. Walking them to report a
-    # clean 90 would be a sweep that read no files claiming it read them all.
+    # every one clean would be a sweep that read no files claiming it read them
+    # all.
     if not patterns:
         return sweep
 

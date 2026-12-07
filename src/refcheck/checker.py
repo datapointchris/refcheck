@@ -938,10 +938,10 @@ class ReferenceChecker:
         itself, relative to the repo it belongs to, as a manifest does beside a
         `repo:` key; `_names_a_moved_path` judges that one.
 
-        This is the whole defense against a basename sweeping 90 repos for
-        `versions.json`. Every mention that is a filename literal, a fixture
-        name or a sentence in prose fails the first half, and every corrected
-        reference fails the second.
+        This is the whole defense against a basename sweeping every listed
+        repo for `versions.json`. Every mention that is a filename literal, a
+        fixture name or a sentence in prose fails the first half, and every
+        corrected reference fails the second.
 
         The two halves ask about different forms of the same path, because they
         are answered by different authorities. Existence is the kernel's, so it

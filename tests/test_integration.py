@@ -1380,7 +1380,7 @@ class TestSweepAcrossRepos:
         assert 'Gone from' in result.stdout
 
     def test_refuses_a_registry_with_nothing_to_sweep_for(self, tmp_path, temp_git_repo):
-        """A sweep with no moved path asks ninety repos nothing and exits clean."""
+        """A sweep with no moved path asks every listed repo nothing and exits clean."""
         registry = self.registry_at(tmp_path / 'reg.json', temp_git_repo)
 
         result = run_check('--registry', str(registry), cwd=temp_git_repo)

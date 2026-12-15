@@ -22,6 +22,7 @@ from .checker import MovedIn
 from .checker import ReferenceChecker
 from .config import ConfigError
 from .config import load_config
+from .github_urls import GitHubFileUrls
 from .output import Issue
 from .output import Unreadable
 from .registry import Registry
@@ -123,6 +124,19 @@ def homes_by_name(registry: Registry) -> dict[str, Path]:
     return {repo.name: Path(os.path.realpath(repo.path)) for repo in registry.repos if repo.is_on_disk}
 
 
+def homes_by_owner_and_name(registry: Registry) -> dict[tuple[str, str], Path]:
+    """Where the repo a GitHub URL names sits, for every listed repo on disk with an owner.
+
+    The registry's name is read as the repo's name on GitHub. Both halves are
+    lowercased, because GitHub matches them without case.
+    """
+    return {
+        (repo.owner.lower(), repo.name.lower()): Path(os.path.realpath(repo.path))
+        for repo in registry.repos
+        if repo.owner and repo.is_on_disk
+    }
+
+
 def across_repos(
     registry: Registry,
     patterns: dict[str, str],
@@ -183,6 +197,7 @@ def across_repos(
     # that holds the file rather than to nothing.
     homes = homes_by_path(registry)
     paths = homes_by_name(registry)
+    file_urls = GitHubFileUrls(homes_by_owner_and_name(registry))
     moved_in = None
     if source_root is not None:
         checkout = Path(os.path.realpath(source_root))
@@ -206,7 +221,7 @@ def across_repos(
         except ConfigError as error:
             sweep.results.append(unread_config(repo, error))
             continue
-        checker.check_patterns_across_repos(patterns, homes, paths, moved_in)
+        checker.check_patterns_across_repos(patterns, homes, paths, moved_in, file_urls)
         if filenames:
             before = len(checker.issues)
             checker.check_filenames(filenames)

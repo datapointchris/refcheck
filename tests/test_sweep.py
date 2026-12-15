@@ -8,6 +8,7 @@ silent gets its own test, beside the ones that must fire.
 
 import os
 import shutil
+import subprocess
 from itertools import chain
 from pathlib import Path
 
@@ -445,6 +446,51 @@ class TestACitationThatNamesTheRepoItReaches:
         (upstream / 'notes.md').write_text('The pins were at `upstream/versions.json` before the rename.\n')
 
         assert names(sweep.across_repos(repos_for(upstream, consumer), {'versions.json': 'now pinned-versions.json'})) == []
+
+
+@pytest.fixture
+def upstream_on_github(two_repos):
+    """The upstream repo as a checkout on branch `main`, with its first commit tagged `v1.0.0`."""
+    upstream, consumer = two_repos
+    for args in (
+        ['init', '-b', 'main'],
+        ['-c', 'user.name=Test', '-c', 'user.email=test@test.com', 'commit', '--allow-empty', '-m', 'start'],
+        ['tag', 'v1.0.0'],
+    ):
+        subprocess.run(['git', *args], cwd=upstream, capture_output=True, check=True)
+    return upstream, consumer
+
+
+def on_github(*paths):
+    return Registry(repos=[Repo(name=path.name, path=path, status='active', owner='example-org') for path in paths], unusable=[])
+
+
+class TestAGitHubUrlThatNamesTheRepoItReaches:
+    """A link to another repo's file on GitHub names the repo by owner and name, and the file by its path."""
+
+    def test_reports_a_url_naming_the_gone_path_at_a_branch(self, upstream_on_github):
+        upstream, consumer = upstream_on_github
+        (consumer / 'contract.yaml').write_text(
+            'url: https://github.com/example-org/upstream/blob/main/config/versions.json\n'
+            'raw: https://raw.githubusercontent.com/Example-Org/upstream/refs/heads/main/config/versions.json\n'
+        )
+
+        result = sweep.across_repos(on_github(upstream, consumer), {'config/versions.json': 'now config/pinned-versions.json'})
+
+        assert [(str(issue.file), issue.line_num) for issue in result.issues] == [('contract.yaml', 1), ('contract.yaml', 2)]
+        assert result.issues[0].message == 'Gone from upstream: config/versions.json'
+
+    def test_a_url_pinned_to_a_commit_or_a_tag_or_under_another_owner_stays_silent(self, upstream_on_github):
+        """A sha or a tag names the file as it stood then, so the move leaves the link working."""
+        upstream, consumer = upstream_on_github
+        sha = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=upstream, capture_output=True, text=True, check=True).stdout.strip()
+        (consumer / 'contract.yaml').write_text(
+            f'pinned: https://github.com/example-org/upstream/blob/{sha}/config/versions.json\n'
+            'tagged: https://github.com/example-org/upstream/blob/v1.0.0/config/versions.json\n'
+            'fork: https://github.com/someone-else/upstream/blob/main/config/versions.json\n'
+        )
+
+        assert names(sweep.across_repos(on_github(upstream, consumer), {'config/versions.json': 'now config/pinned-versions.json'})) == []
 
 
 class TestWhatTheSweepCouldNotRead:

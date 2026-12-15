@@ -1368,6 +1368,40 @@ class TestSweepAcrossRepos:
         assert result.returncode == 0
         assert 'No repo names a path that moved' in result.stdout
 
+    def test_reports_a_github_url_naming_the_moved_file_at_a_branch(self, tmp_path, temp_git_repo):
+        """The registry's `owner` is what ties a URL's owner and repo to a listed repo."""
+        (temp_git_repo / 'src').mkdir()
+        (temp_git_repo / 'src' / 'events.schema.json').write_text('{}\n')
+        subprocess.run(['git', 'add', 'src'], cwd=temp_git_repo, capture_output=True, check=True)
+        subprocess.run(['git', 'commit', '-m', 'add schema'], cwd=temp_git_repo, capture_output=True, check=True)
+        subprocess.run(
+            ['git', 'mv', 'src/events.schema.json', 'src/event-names.schema.json'], cwd=temp_git_repo, capture_output=True, check=True
+        )
+        subprocess.run(['git', 'commit', '-m', 'rename'], cwd=temp_git_repo, capture_output=True, check=True)
+        branch = subprocess.run(
+            ['git', 'branch', '--show-current'], cwd=temp_git_repo, capture_output=True, text=True, check=True
+        ).stdout.strip()
+        consumer = tmp_path / 'consumer'
+        consumer.mkdir()
+        (consumer / 'contract.yaml').write_text(
+            f'schema:\n  url: https://github.com/example-org/{temp_git_repo.name}/blob/{branch}/src/events.schema.json\n'
+        )
+        registry = tmp_path / 'reg.json'
+        registry.write_text(
+            json.dumps(
+                {
+                    'owner': 'example-org',
+                    'repos': [{'name': temp_git_repo.name, 'path': str(temp_git_repo)}, {'name': 'consumer', 'path': str(consumer)}],
+                }
+            )
+        )
+
+        result = run_check('--moves-since', 'HEAD~1', '--registry', str(registry), cwd=temp_git_repo)
+
+        assert result.returncode == 1
+        assert 'contract.yaml:2' in result.stdout
+        assert f'Gone from {temp_git_repo.name}: src/events.schema.json' in result.stdout
+
     def test_sweeps_a_pattern_named_by_hand(self, tmp_path, temp_git_repo):
         consumer = tmp_path / 'consumer'
         consumer.mkdir()

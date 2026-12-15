@@ -50,8 +50,9 @@ still fire.
 ## Each question judges a hit by different evidence
 
 `ReferenceChecker` holds every judgment about one tree. `sweep.py` builds one
-per listed repo. `names.py` holds the name shapes, `moves.py` reads git, and
-`main.py` decides which questions a run asks. `check_document.py` builds what
+per listed repo. `names.py` holds the name shapes, `moves.py` reads git,
+`github_urls.py` reads a GitHub URL as a listed repo's file, and `main.py`
+decides which questions a run asks. `check_document.py` builds what
 `--json` prints, and `schemas/check.schema.json` is its published shape, so a
 change to one is a change to the other.
 
@@ -75,7 +76,10 @@ change to one is a change to the other.
   its path is gone is asked of the change's checkout (`MovedIn`), because a
   linked worktree's main checkout still holds what the change moved. A
   relative token spelling a moved path counts only where its block names that
-  repo (`_names_a_moved_path`).
+  repo (`_names_a_moved_path`). A GitHub URL reaches the listed repo whose
+  registry `owner` and `name` match its own, and counts only where its ref is
+  a branch that repo's checkout knows (`github_urls.py`). A sha or a tag names
+  the file as it stood then, so a move leaves the link working.
 - **`--name`** resolves nothing. The shape is the whole judgment, and the
   shapes that count depend on whether the line is prose, shell or code
   (`NameShapes.names_it`). Shell is what a file declares by suffix or shebang,

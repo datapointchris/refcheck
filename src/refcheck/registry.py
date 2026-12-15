@@ -20,11 +20,18 @@ class RegistryError(Exception):
 
 @dataclass(frozen=True)
 class Repo:
-    """One repo the registry lists, at the path this machine keeps it."""
+    """One repo the registry lists, at the path this machine keeps it.
+
+    `owner` is the GitHub account the repo lives under, where its own entry
+    declares one. Without it, no GitHub URL is read as naming this repo. A
+    registry's top-level `owner` is never read as an entry's, because another
+    reader may give that key a meaning of its own.
+    """
 
     name: str
     path: Path
     status: str
+    owner: str | None = None
 
     @property
     def is_swept(self) -> bool:
@@ -96,7 +103,15 @@ def load(registry_path: Path) -> Registry:
         path = expand(entry['path'])
         if any(path == home or path.is_relative_to(home) for home in excluded):
             continue
-        repos.append(Repo(name=entry.get('name') or path.name, path=path, status=entry.get('status', '')))
+        owner = entry.get('owner')
+        repos.append(
+            Repo(
+                name=entry.get('name') or path.name,
+                path=path,
+                status=entry.get('status', ''),
+                owner=owner if isinstance(owner, str) else None,
+            )
+        )
 
     if not repos:
         raise RegistryError(f'{registry_path} names no repos')

@@ -13,6 +13,7 @@ from pathlib import PurePosixPath
 
 from . import repository
 from .config import Config
+from .github_urls import GitHubFileUrls
 from .names import LineKind
 from .names import NameShapes
 from .output import CheckType
@@ -738,10 +739,11 @@ class ReferenceChecker:
         reporting, and in another repo it is a name that cannot reach here.
 
         `:` is not a path character, so widening stops right after a URL
-        scheme's `//`. A hit inside a URL is never a file reference —
+        scheme's `//`. A URL's path is not a path on disk —
         `docs/claude-code` in docs.anthropic.com/en/docs/claude-code/hooks was
         reported as a moved path — so those hits are dropped rather than
-        yielded.
+        yielded. A GitHub URL into a listed repo is read by `GitHubFileUrls`
+        instead.
         """
         start = 0
         while (index := line.find(pattern, start)) != -1:
@@ -926,17 +928,23 @@ class ReferenceChecker:
         repo_paths: dict[str, Path],
         from_file: Path | None = None,
         moved_in: MovedIn | None = None,
+        file_urls: GitHubFileUrls | None = None,
     ) -> str | None:
         """The repo a hit on this line names a missing file in, if it names one.
 
-        A reference from one repo to another reaches it in one of three ways. It
-        spells a location on this machine — an absolute path, `~`, or a variable
-        holding one — or it names the repo and the path inside it, which is what
-        prose does. Either way the existence test is exact instead of textual:
-        resolve the token, and report it only when the path it names is inside a
-        repo the caller listed and is not there. Or it spells the moved path
-        itself, relative to the repo it belongs to, as a manifest does beside a
-        `repo:` key; `_names_a_moved_path` judges that one.
+        A reference from one repo to another reaches it in these forms:
+
+        - a location on this machine: an absolute path, `~`, or a variable
+          holding one
+        - `<repo-name>/path`, as prose names another repo's file
+        - a GitHub URL on the repo's default branch, which `file_urls` reads
+        - the moved path itself, relative to its repo, as a manifest spells it
+          beside a `repo:` key
+
+        The first three resolve the reference, and report it only when the path
+        it names is inside a repo the caller listed and is not there. That
+        existence test is exact instead of textual. `_names_a_moved_path`
+        judges the last.
 
         This is the whole defense against a basename sweeping every listed
         repo for `versions.json`. Every mention that is a filename literal, a
@@ -968,21 +976,33 @@ class ReferenceChecker:
             if target is None:
                 continue
 
-            physical = Path(os.path.realpath(target))
-            home = self._home_holding(physical, repo_homes)
-            if home is None:
-                continue
+            owner = self._gone_from(target, repo_homes, moved_in)
+            if owner:
+                return owner
 
-            # The change's own checkout says what is gone from the repo it
-            # moved in, since the main checkout others name may predate it.
-            if moved_in is not None and home == moved_in.home:
-                still_there = (moved_in.checkout / physical.relative_to(home)).exists()
-            else:
-                still_there = target.exists()
-            if not still_there:
-                return repo_homes[home]
+        if file_urls is not None:
+            for named in file_urls.named_on(lines[index]):
+                if pattern in named.path:
+                    owner = self._gone_from(named.home / named.path, repo_homes, moved_in)
+                    if owner:
+                        return owner
 
         return None
+
+    def _gone_from(self, target: Path, repo_homes: dict[Path, str], moved_in: MovedIn | None) -> str | None:
+        """The listed repo holding this path, where the path is not there."""
+        physical = Path(os.path.realpath(target))
+        home = self._home_holding(physical, repo_homes)
+        if home is None:
+            return None
+
+        # The change's own checkout says what is gone from the repo it
+        # moved in, since the main checkout others name may predate it.
+        if moved_in is not None and home == moved_in.home:
+            still_there = (moved_in.checkout / physical.relative_to(home)).exists()
+        else:
+            still_there = target.exists()
+        return None if still_there else repo_homes[home]
 
     def _home_holding(self, physical: Path, repo_homes: dict[Path, str]) -> Path | None:
         """The listed repo holding a physical path, never the one being scanned.
@@ -1183,6 +1203,7 @@ class ReferenceChecker:
         repo_homes: dict[Path, str],
         repo_paths: dict[str, Path],
         moved_in: MovedIn | None = None,
+        file_urls: GitHubFileUrls | None = None,
     ):
         """Check this tree for paths that moved in one of the other repos.
 
@@ -1202,11 +1223,12 @@ class ReferenceChecker:
         other's inverse: a registry may declare one repo at a symlink and
         another at the directory it points to, so the physical key is not a name
         and the name is not a physical key. `moved_in` is the repo the patterns
-        moved in, which `MovedIn` describes.
+        moved in, which `MovedIn` describes. `file_urls` reads a GitHub URL as
+        the listed repo and path it names.
         """
 
         def stale(pattern: str, lines: Sequence[str], index: int, from_file: Path) -> Verdict:
-            owner = self._reaches_a_gone_path_in(pattern, lines, index, repo_homes, repo_paths, from_file, moved_in)
+            owner = self._reaches_a_gone_path_in(pattern, lines, index, repo_homes, repo_paths, from_file, moved_in, file_urls)
             return Verdict(message=f'Gone from {owner}: {pattern}' if owner else None)
 
         self._scan_for_patterns(patterns, stale)

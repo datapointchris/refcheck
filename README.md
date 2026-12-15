@@ -421,16 +421,15 @@ The registry is named at the call site. refcheck never goes looking for one,
 because one machine's registry lists a different set of repos from another's.
 Any JSON naming repo paths works: a bare array of entries, or an object holding
 them under `repos` or `stores`. An object's `exclude_paths` list is honored.
-`owner` is the GitHub account a repo lives under. An entry's own `owner` wins
-over the object's.
+An entry's `owner` is the GitHub account its repo lives under. Each entry
+declares its own, and an object's top-level `owner` is never read as one.
 
 ```json
 {
-  "owner": "example-org",
   "exclude_paths": ["~/src/third-party"],
   "repos": [
-    {"name": "web-app", "path": "~/src/web-app", "status": "active"},
-    {"name": "old-thing", "path": "~/src/old-thing", "status": "retired"}
+    {"name": "web-app", "owner": "example-org", "path": "~/src/web-app", "status": "active"},
+    {"name": "old-thing", "owner": "example-org", "path": "~/src/old-thing", "status": "retired"}
   ]
 }
 ```
@@ -454,10 +453,18 @@ A GitHub URL names the repo too, by its owner and name.
 `https://github.com/<owner>/<repo>/blob/<ref>/<path>` reaches `<path>` inside
 the listed repo whose `owner` and `name` match, as do `tree/`, `raw/` and
 `raw.githubusercontent.com` links. GitHub ignores case in both, so the match
-does too. The URL counts only where `<ref>` is a branch that repo's checkout
-knows. A link pinned to a commit sha or a tag names the file as it stood then,
-so a later move leaves it working. A registry that declares no `owner` has no
-URL read as one of its repos.
+does too. The URL counts only where `<ref>` is that repo's default branch:
+the branch `origin/HEAD` names, or the checked-out branch in a clone without
+one. A move lands on the default branch. Another branch, a commit sha or a tag
+names a tree the move leaves alone, so that link keeps working. An entry that
+declares no `owner` has no URL read as its repo.
+
+The URL ends where URL syntax and the text around it end it. A space, a `"`,
+a backtick or a `<` ends it, since a URL path never holds one. So does the `'`
+that opens it. A `)` or `]` ends it only where nothing inside the URL opened
+it, so a markdown link ends at its own `)` and `guide(v2).md` stays whole.
+Trailing punctuation that GitHub's autolinker leaves off a link, such as a `.`
+or a `,`, belongs to the sentence.
 
 A manifest names another repo's file a third way: as that repo spells it, with
 the repo in a key beside it. `repo: store` above `- config/versions.json` is
@@ -486,7 +493,7 @@ the repo holding it.
 | `versions_file: ~/…/store/pinned-versions.json`, the corrected path | silent |
 | ``The reader is `store/pinned-versions.json` ``, the corrected citation | silent |
 | `https://github.com/example-org/store/blob/main/versions.json`, gone from `store` | reported |
-| the same URL at a commit sha or a tag, or under another owner | silent |
+| the same URL at another branch, a commit sha or a tag, or under another owner | silent |
 | `- config/versions.json` under `repo: store`, after `store` moved it | reported |
 | ``- othertool `config/versions.json` ``, in a list naming no repo | silent |
 | `PINS = "versions.json"`, a filename literal | silent while a listed repo holds a `versions.json`, reported once none does |

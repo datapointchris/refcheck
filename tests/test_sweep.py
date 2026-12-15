@@ -450,12 +450,13 @@ class TestACitationThatNamesTheRepoItReaches:
 
 @pytest.fixture
 def upstream_on_github(two_repos):
-    """The upstream repo as a checkout on branch `main`, with its first commit tagged `v1.0.0`."""
+    """The upstream repo as a checkout on branch `main`, with its first commit tagged `v1.0.0` and branched as `release/v2`."""
     upstream, consumer = two_repos
     for args in (
         ['init', '-b', 'main'],
         ['-c', 'user.name=Test', '-c', 'user.email=test@test.com', 'commit', '--allow-empty', '-m', 'start'],
         ['tag', 'v1.0.0'],
+        ['branch', 'release/v2'],
     ):
         subprocess.run(['git', *args], cwd=upstream, capture_output=True, check=True)
     return upstream, consumer
@@ -468,23 +469,25 @@ def on_github(*paths):
 class TestAGitHubUrlThatNamesTheRepoItReaches:
     """A link to another repo's file on GitHub names the repo by owner and name, and the file by its path."""
 
-    def test_reports_a_url_naming_the_gone_path_at_a_branch(self, upstream_on_github):
+    def test_reports_a_url_naming_the_gone_path_on_the_default_branch(self, upstream_on_github):
+        """A markdown link ends at its own `)`, and a `(` inside the path keeps the path whole."""
         upstream, consumer = upstream_on_github
-        (consumer / 'contract.yaml').write_text(
-            'url: https://github.com/example-org/upstream/blob/main/config/versions.json\n'
-            'raw: https://raw.githubusercontent.com/Example-Org/upstream/refs/heads/main/config/versions.json\n'
+        (consumer / 'contract.md').write_text(
+            'The [pins](https://github.com/example-org/upstream/blob/main/config/versions(v2).json#L3).\n'
+            "raw: 'https://raw.githubusercontent.com/Example-Org/upstream/refs/heads/main/config/versions(v2).json'\n"
         )
 
-        result = sweep.across_repos(on_github(upstream, consumer), {'config/versions.json': 'now config/pinned-versions.json'})
+        result = sweep.across_repos(on_github(upstream, consumer), {'config/versions(v2).json': 'now config/pins.json'})
 
-        assert [(str(issue.file), issue.line_num) for issue in result.issues] == [('contract.yaml', 1), ('contract.yaml', 2)]
-        assert result.issues[0].message == 'Gone from upstream: config/versions.json'
+        assert [(str(issue.file), issue.line_num) for issue in result.issues] == [('contract.md', 1), ('contract.md', 2)]
+        assert result.issues[0].message == 'Gone from upstream: config/versions(v2).json'
 
-    def test_a_url_pinned_to_a_commit_or_a_tag_or_under_another_owner_stays_silent(self, upstream_on_github):
-        """A sha or a tag names the file as it stood then, so the move leaves the link working."""
+    def test_a_url_at_another_branch_a_sha_or_a_tag_or_under_another_owner_stays_silent(self, upstream_on_github):
+        """The move lands on the default branch, so a link to any other ref names a tree it leaves alone."""
         upstream, consumer = upstream_on_github
         sha = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=upstream, capture_output=True, text=True, check=True).stdout.strip()
         (consumer / 'contract.yaml').write_text(
+            'release: https://github.com/example-org/upstream/blob/release/v2/config/versions.json\n'
             f'pinned: https://github.com/example-org/upstream/blob/{sha}/config/versions.json\n'
             'tagged: https://github.com/example-org/upstream/blob/v1.0.0/config/versions.json\n'
             'fork: https://github.com/someone-else/upstream/blob/main/config/versions.json\n'

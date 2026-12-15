@@ -77,9 +77,10 @@ change to one is a change to the other.
   linked worktree's main checkout still holds what the change moved. A
   relative token spelling a moved path counts only where its block names that
   repo (`_names_a_moved_path`). A GitHub URL reaches the listed repo whose
-  registry `owner` and `name` match its own, and counts only where its ref is
-  a branch that repo's checkout knows (`github_urls.py`). A sha or a tag names
-  the file as it stood then, so a move leaves the link working.
+  entry's `owner` and `name` match its own, and counts only where its ref is
+  that repo's default branch (`github_urls.py`). A move lands there, so
+  another branch, a sha or a tag names a tree the move leaves alone. An
+  entry's `owner` is never defaulted from the registry's top-level `owner`.
 - **`--name`** resolves nothing. The shape is the whole judgment, and the
   shapes that count depend on whether the line is prose, shell or code
   (`NameShapes.names_it`). Shell is what a file declares by suffix or shebang,

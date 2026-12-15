@@ -932,15 +932,19 @@ class ReferenceChecker:
     ) -> str | None:
         """The repo a hit on this line names a missing file in, if it names one.
 
-        A reference from one repo to another reaches it in one of four ways. It
-        spells a location on this machine — an absolute path, `~`, or a variable
-        holding one — or it names the repo and the path inside it, which is what
-        prose does. A GitHub URL at a branch names the repo and the path too,
-        and `file_urls` reads it. Each way the existence test is exact instead
-        of textual: resolve the reference, and report it only when the path it
-        names is inside a repo the caller listed and is not there. Or it spells
-        the moved path itself, relative to the repo it belongs to, as a manifest
-        does beside a `repo:` key; `_names_a_moved_path` judges that one.
+        A reference from one repo to another reaches it in these forms:
+
+        - a location on this machine: an absolute path, `~`, or a variable
+          holding one
+        - `<repo-name>/path`, as prose names another repo's file
+        - a GitHub URL on the repo's default branch, which `file_urls` reads
+        - the moved path itself, relative to its repo, as a manifest spells it
+          beside a `repo:` key
+
+        The first three resolve the reference, and report it only when the path
+        it names is inside a repo the caller listed and is not there. That
+        existence test is exact instead of textual. `_names_a_moved_path`
+        judges the last.
 
         This is the whole defense against a basename sweeping every listed
         repo for `versions.json`. Every mention that is a filename literal, a

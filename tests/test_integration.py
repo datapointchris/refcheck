@@ -1369,7 +1369,7 @@ class TestSweepAcrossRepos:
         assert 'No repo names a path that moved' in result.stdout
 
     def test_reports_a_github_url_naming_the_moved_file_at_a_branch(self, tmp_path, temp_git_repo):
-        """The registry's `owner` is what ties a URL's owner and repo to a listed repo."""
+        """An entry's `owner` is what ties a URL's owner and repo to a listed repo."""
         (temp_git_repo / 'src').mkdir()
         (temp_git_repo / 'src' / 'events.schema.json').write_text('{}\n')
         subprocess.run(['git', 'add', 'src'], cwd=temp_git_repo, capture_output=True, check=True)
@@ -1390,8 +1390,10 @@ class TestSweepAcrossRepos:
         registry.write_text(
             json.dumps(
                 {
-                    'owner': 'example-org',
-                    'repos': [{'name': temp_git_repo.name, 'path': str(temp_git_repo)}, {'name': 'consumer', 'path': str(consumer)}],
+                    'repos': [
+                        {'name': temp_git_repo.name, 'owner': 'example-org', 'path': str(temp_git_repo)},
+                        {'name': 'consumer', 'owner': 'example-org', 'path': str(consumer)},
+                    ],
                 }
             )
         )

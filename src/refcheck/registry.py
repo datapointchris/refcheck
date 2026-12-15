@@ -22,8 +22,10 @@ class RegistryError(Exception):
 class Repo:
     """One repo the registry lists, at the path this machine keeps it.
 
-    `owner` is the GitHub account the repo lives under, where the registry
-    declares one. Without it, no GitHub URL is read as naming this repo.
+    `owner` is the GitHub account the repo lives under, where its own entry
+    declares one. Without it, no GitHub URL is read as naming this repo. A
+    registry's top-level `owner` is never read as an entry's, because another
+    reader may give that key a meaning of its own.
     """
 
     name: str
@@ -68,8 +70,7 @@ def load(registry_path: Path) -> Registry:
     A registry is a bare array of entries, or an object holding them under
     `repos` or `stores`. `exclude_paths` is the registry's own declaration of
     what it keeps but does not own — third-party clones read for reference — so
-    it is applied here rather than left to a flag. An object's `owner` is the
-    owner of every entry that names none of its own.
+    it is applied here rather than left to a flag.
     """
     try:
         document = json.loads(registry_path.read_text(encoding='utf-8'))
@@ -83,11 +84,9 @@ def load(registry_path: Path) -> Registry:
     if isinstance(document, dict):
         entries = document.get('repos', document.get('stores'))
         excluded = [expand(path) for path in document.get('exclude_paths', [])]
-        default_owner = document.get('owner')
     else:
         entries = document
         excluded = []
-        default_owner = None
 
     if not isinstance(entries, list):
         raise RegistryError(f'{registry_path} holds no list of repos')
@@ -104,7 +103,7 @@ def load(registry_path: Path) -> Registry:
         path = expand(entry['path'])
         if any(path == home or path.is_relative_to(home) for home in excluded):
             continue
-        owner = entry.get('owner') or default_owner
+        owner = entry.get('owner')
         repos.append(
             Repo(
                 name=entry.get('name') or path.name,

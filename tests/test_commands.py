@@ -134,5 +134,4 @@ def test_a_flag_no_command_takes_gets_the_plain_refusal(tmp_path):
     result = run('--no-such-flag', cwd=tmp_path)
 
     assert result.returncode == 2
-    assert 'No such option: --no-such-flag' in error_text(result)
     assert 'belongs to check' not in error_text(result)

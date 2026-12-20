@@ -275,6 +275,30 @@ def root(
         ctx.invoke(check)
 
 
+class Question(StrEnum):
+    """The one question a check run asks. Its value is the `question` its --json document reports."""
+
+    REFERENCES = 'references'
+    PATTERN = 'pattern'
+    NAME = 'name'
+    MOVES = 'moves'
+
+    @property
+    def flag(self) -> str:
+        """The flag that asks it. A run given none of them asks for references."""
+        return '' if self is Question.REFERENCES else f'--{self.value}'
+
+    @property
+    def searches_text(self) -> bool:
+        """Whether it looks for a path or a name typed on the command line, the hits --desc labels."""
+        return self in (Question.PATTERN, Question.NAME)
+
+    @classmethod
+    def asked(cls, *, pattern: str | None, name: str | None, moves: bool) -> list['Question']:
+        """Each question the flags ask. More than one is refused, so a run answers at most one."""
+        return [question for question, given in ((cls.PATTERN, pattern), (cls.NAME, name), (cls.MOVES, moves)) if given]
+
+
 @app.command(help=CHECK_HELP, short_help=CHECK_SHORT_HELP, epilog=CHECK_EPILOG, rich_help_panel=CHECK_PANEL)
 def check(
     path: Annotated[
@@ -393,10 +417,12 @@ def check(
     flag_patterns = list(exclude or [])
     config.exclude = [*config.exclude, *flag_patterns]
 
+    asked = Question.asked(pattern=pattern, name=name, moves=check_moves or bool(moves_since))
+
     # The sweep needs old paths to look for, and the source/bash checks are not
     # one: validating another repo's references is that repo's own run. Saying
     # so beats parsing into a walk of every listed repo that asks them nothing.
-    if registry and not (pattern or check_moves or moves_since or name):
+    if registry and not asked:
         print(
             'refcheck: --registry sweeps other repos for what a move or a rename left behind, '
             'so it needs --moves, --moves-since, --pattern or --name to say what.',
@@ -406,13 +432,13 @@ def check(
 
     # Each of these is its own question, and a run answers one. Taking two would
     # answer the first and print a tick the caller reads as covering both.
-    asked = [flag for flag, given in (('--pattern', pattern), ('--name', name), ('--moves', check_moves or moves_since)) if given]
     if len(asked) > 1:
-        print(f'refcheck: {" and ".join(asked)} each ask a different question, so pass one per run.', file=sys.stderr)
+        print(f'refcheck: {" and ".join(each.flag for each in asked)} each ask a different question, so pass one per run.', file=sys.stderr)
         raise typer.Exit(2)
+    question = asked[0] if asked else Question.REFERENCES
 
-    if desc is not None and not (pattern or name):
-        from_git = ' --moves reads what each path became from git.' if check_moves or moves_since else ''
+    if desc is not None and not question.searches_text:
+        from_git = ' --moves reads what each path became from git.' if question is Question.MOVES else ''
         print(f'refcheck: --desc labels the hits of --pattern or --name, so it needs one of them.{from_git}', file=sys.stderr)
         raise typer.Exit(2)
 
@@ -432,11 +458,13 @@ def check(
             )
             raise typer.Exit(2)
         name = ' '.join(name.split())
+    # The path or name that a pattern or name question looks for. One run gives at most one of them.
+    searched_for = pattern or name or ''
 
     # Decided from the directory alone, so a run in the wrong place is refused
     # before it walks a tree it would then throw away.
     repo_root = repository.root(root_dir)
-    if (check_moves or moves_since) and repo_root is None:
+    if question is Question.MOVES and repo_root is None:
         flag = '--moves-since' if moves_since else '--moves'
         print(
             f'refcheck: {flag} reads the change from git, and {root_dir} is in no git repository. '
@@ -467,18 +495,18 @@ def check(
     filenames_still_held: list[str] = []
     unmatchable: list[str] = []
 
-    if pattern:
+    if question is Question.PATTERN:
         if walks_here:
-            checker.check_pattern(pattern, desc)
-        sweep_patterns = {pattern: desc or f'Old pattern: {pattern}'}
-    elif name:
-        sweep_patterns = {name: desc or ''}
+            checker.check_pattern(searched_for, desc)
+        sweep_patterns = {searched_for: desc or f'Old pattern: {searched_for}'}
+    elif question is Question.NAME:
+        sweep_patterns = {searched_for: desc or ''}
         if walks_here:
             checker.check_names(sweep_patterns)
     else:
         checker.run_all_checks()
 
-        if (check_moves or moves_since) and repo_root is not None:
+        if question is Question.MOVES and repo_root is not None:
             # A bare name is asked for only when there are other repos to ask,
             # where an absolute path settles it. In this repo it stays out.
             try:
@@ -502,7 +530,7 @@ def check(
 
     swept = None
     if listed:
-        source_main = main_checkout_of(repo_root) if repo_root is not None and not name else None
+        source_main = main_checkout_of(repo_root) if repo_root is not None and question is not Question.NAME else None
 
         # A filename the change took out of use is cited alone as often as by
         # path. It is asked only once neither this tree nor any listed repo
@@ -520,7 +548,7 @@ def check(
         swept = sweep_other_repos(
             listed,
             sweep_patterns,
-            bool(name),
+            question,
             skip_docs,
             file_type,
             test_mode,
@@ -540,7 +568,7 @@ def check(
         *(f'--exclude {shlex.quote(glob)}' for glob in flag_patterns),
     ]
     if not files_scanned and (narrowing or path is not None):
-        searched_text = bool(pattern or name or any(not move.is_bare for move in found))
+        searched_text = question.searches_text or any(not move.is_bare for move in found)
         print(nothing_left_to_scan(narrowing, search_path if walks_here else None, bool(swept), searched_text), file=sys.stderr)
         raise typer.Exit(2)
 
@@ -548,7 +576,6 @@ def check(
     # finding. Both mean the tick would be a lie, and the tick is the product.
     unreached = bool(checker.unreadable) or bool(swept and swept.unreached)
     failed = bool(checker.issues or (swept and swept.issues) or unreached or (checker.strict and checker.warnings))
-    moves_asked = check_moves or bool(moves_since)
 
     if checker.rules_unreadable:
         print(
@@ -559,12 +586,12 @@ def check(
     if as_json:
         print_document(
             check_document.document(
-                question='pattern' if pattern else 'name' if name else 'moves' if moves_asked else 'references',
+                question=question.value,
                 pattern=pattern,
                 name=name,
                 description=desc,
                 moves_since=moves_since,
-                moves=found if moves_asked else None,
+                moves=found if question is Question.MOVES else None,
                 tree=check_document.tree_record(
                     checker.root_dir,
                     checker.search_path,
@@ -590,12 +617,12 @@ def check(
                 checker.search_path,
                 checker.unreadable,
                 checker.set_aside,
-                claim=clean_claim(pattern, name, found if moves_asked else None, moves_since),
+                claim=clean_claim(question, searched_for, found, moves_since),
                 files_scanned=len(checker.files_scanned),
             )
 
         if swept is not None:
-            print_sweep(swept, sweep_patterns, by_name=bool(name), filenames=gone_filenames)
+            print_sweep(swept, sweep_patterns, by_name=question is Question.NAME, filenames=gone_filenames)
             if filenames_still_held:
                 print(f'Not asked as old filenames, because this tree or a listed repo still holds one: {", ".join(filenames_still_held)}')
             if unmatchable:
@@ -773,13 +800,13 @@ def update(
     run_update(update_config(), check_only=check_only, skip_changelog=skip_changelog)
 
 
-def clean_claim(pattern: str | None, name: str | None, moved: list[moves_module.Move] | None, moves_since: str | None) -> str:
+def clean_claim(question: Question, searched_for: str, moved: list[moves_module.Move], moves_since: str | None) -> str:
     """What a run with nothing to report asserts, named for the question it asked."""
-    if pattern:
-        return f'No stale reference to {pattern}'
-    if name:
-        return f'No line still names {name}'
-    if moved is None:
+    if question is Question.PATTERN:
+        return f'No stale reference to {searched_for}'
+    if question is Question.NAME:
+        return f'No line still names {searched_for}'
+    if question is Question.REFERENCES:
         return 'All file references valid'
     scope = f'since {moves_since}' if moves_since else 'in this change'
     asked = [move for move in moved if not move.is_bare]
@@ -811,7 +838,7 @@ def load_registries(registries: list[Path]) -> registry_module.Registry:
 def sweep_other_repos(
     listed: registry_module.Registry,
     patterns: dict[str, str],
-    by_name: bool,
+    question: Question,
     skip_docs: bool,
     file_type: str | None,
     test_mode: bool,
@@ -822,7 +849,7 @@ def sweep_other_repos(
     source_main: Path | None,
 ) -> sweep_module.SweepResult:
     """Ask every repo the registries list what a move or a rename left behind, printing nothing."""
-    if by_name:
+    if question is Question.NAME:
         swept = sweep_module.names_across_repos(
             listed,
             patterns,

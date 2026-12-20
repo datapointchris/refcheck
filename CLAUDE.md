@@ -52,9 +52,10 @@ still fire.
 `ReferenceChecker` holds every judgment about one tree. `sweep.py` builds one
 per listed repo. `names.py` holds the name shapes, `moves.py` reads git,
 `github_urls.py` reads a GitHub URL as a listed repo's file, and `main.py`
-decides which questions a run asks. `check_document.py` builds what
-`--json` prints, and `schemas/check.schema.json` is its published shape, so a
-change to one is a change to the other.
+decides which questions a run asks. `json_documents.py` builds what every
+`--json` flag prints, with one version constant per schema. The files under
+`schemas/` are the published shapes, so a change to a builder is a change to
+its schema.
 
 - **`source` and `bash` targets** resolve through `anchor`. A `~` path hangs
   off home, an absolute path is itself, and anything else hangs off the repo

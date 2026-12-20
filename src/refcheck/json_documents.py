@@ -1,9 +1,12 @@
-"""The document `check --json` prints, whose shape `schemas/check.schema.json` publishes.
+"""Every document a `--json` flag prints, each in the shape its file under `schemas/` publishes.
 
-A field added or renamed here changes the schema in the same commit, and
-`SCHEMA_VERSION` moves when a reader of the old shape would misread the new one.
+A field added or renamed here changes that schema in the same commit. A
+schema's version constant moves when a reader of the old shape would misread
+the new one. Each schema has its own constant, because each document changes
+on its own.
 """
 
+from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
@@ -15,12 +18,35 @@ from .output import Warning
 
 if TYPE_CHECKING:
     from .moves import Move
+    from .resolved_config import Resolved
     from .sweep import SweepResult
 
-SCHEMA_VERSION = 1
+CHECK_SCHEMA_VERSION = 1
+CONFIG_SHOW_SCHEMA_VERSION = 1
+RULES_SHOW_SCHEMA_VERSION = 1
+RULES_LIST_SCHEMA_VERSION = 1
 
 
-def document(
+def config_show(start: Path, rows: 'list[Resolved]') -> dict[str, Any]:
+    """`config show --json`, in the shape `schemas/config-show.schema.json` publishes."""
+    return {'schema_version': CONFIG_SHOW_SCHEMA_VERSION, 'start': str(start), 'rows': [asdict(row) for row in rows]}
+
+
+def rules_show(checkout: Path, rules_file: Path, rules: dict | None) -> dict[str, Any]:
+    """`rules show --json`, in the shape `schemas/rules-show.schema.json` publishes."""
+    return {'schema_version': RULES_SHOW_SCHEMA_VERSION, 'checkout': str(checkout), 'rules_file': str(rules_file), 'rules': rules}
+
+
+def rules_list(learned: list[tuple[Path, Path, bool]]) -> dict[str, Any]:
+    """`rules list --json`, in the shape `schemas/rules-list.schema.json` publishes.
+
+    Each entry of `learned` is a checkout, its rules file, and whether the checkout is still there.
+    """
+    rows = [{'checkout': str(root), 'rules_file': str(path), 'checkout_is_there': there} for root, path, there in learned]
+    return {'schema_version': RULES_LIST_SCHEMA_VERSION, 'checkouts': rows}
+
+
+def check(
     *,
     question: str,
     pattern: str | None,
@@ -32,8 +58,9 @@ def document(
     sweep: dict[str, Any] | None,
     exit_code: int,
 ) -> dict[str, Any]:
+    """`check --json`, in the shape `schemas/check.schema.json` publishes."""
     return {
-        'schema_version': SCHEMA_VERSION,
+        'schema_version': CHECK_SCHEMA_VERSION,
         'question': question,
         'pattern': pattern,
         'name': name,

@@ -3,7 +3,6 @@
 import os
 import shlex
 import sys
-from dataclasses import asdict
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -13,7 +12,7 @@ from typer._click.core import Context
 from typer._click.exceptions import NoSuchOption
 from typer.core import TyperGroup
 
-from . import check_document
+from . import json_documents
 from . import moves as moves_module
 from . import registry as registry_module
 from . import repository
@@ -585,14 +584,14 @@ def check(
 
     if as_json:
         print_document(
-            check_document.document(
+            json_documents.check(
                 question=question.value,
                 pattern=pattern,
                 name=name,
                 description=desc,
                 moves_since=moves_since,
                 moves=found if question is Question.MOVES else None,
-                tree=check_document.tree_record(
+                tree=json_documents.tree_record(
                     checker.root_dir,
                     checker.search_path,
                     len(checker.files_scanned),
@@ -603,7 +602,7 @@ def check(
                 )
                 if walks_here
                 else None,
-                sweep=None if swept is None else check_document.sweep_record(swept, gone_filenames, filenames_still_held, unmatchable),
+                sweep=None if swept is None else json_documents.sweep_record(swept, gone_filenames, filenames_still_held, unmatchable),
                 exit_code=int(failed),
             )
         )
@@ -664,7 +663,7 @@ def config_show(
         print(f'refcheck: {error}', file=sys.stderr)
         raise typer.Exit(2) from error
     if as_json:
-        print_document({'schema_version': 1, 'start': str(start), 'rows': [asdict(row) for row in rows]})
+        print_document(json_documents.config_show(start, rows))
     else:
         print_resolved(rows)
 
@@ -751,7 +750,7 @@ def rules_show(
         print(f"refcheck: {error}. 'refcheck rules learn' in {root} writes it again.", file=sys.stderr)
         raise typer.Exit(1) from error
     if as_json:
-        print_document({'schema_version': 1, 'checkout': str(root), 'rules_file': str(path), 'rules': rules})
+        print_document(json_documents.rules_show(root, path, rules))
     elif rules is None:
         print(f"No rules learned for {root}. 'refcheck rules learn' there writes them.")
     else:
@@ -763,8 +762,7 @@ def rules_list(as_json: Annotated[bool, json_option('rules-list.schema.json')] =
     """Every checkout with rules on this machine, marking the ones no longer there."""
     learned = [(root, path, (root / '.git').exists()) for root, path in learned_checkouts()]
     if as_json:
-        rows = [{'checkout': str(root), 'rules_file': str(path), 'checkout_is_there': there} for root, path, there in learned]
-        print_document({'schema_version': 1, 'checkouts': rows})
+        print_document(json_documents.rules_list(learned))
         return
     if not learned:
         print("No rules learned on this machine. 'refcheck rules learn' in a checkout writes them.")

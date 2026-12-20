@@ -297,7 +297,7 @@ class ReferenceChecker:
         repo has is still reported. Only the working-directory warning skips
         documentation outright, since nothing documented runs from a directory.
         """
-        return file_path.suffix == '.md' or line.lstrip().startswith('#') or bool(self.DOCUMENTING_COMMANDS.match(line))
+        return self.is_markdown(file_path) or line.lstrip().startswith('#') or bool(self.DOCUMENTING_COMMANDS.match(line))
 
     def fence_reads_as_shell(self, info: str) -> bool:
         """Whether a fence's info string says the block holds shell.
@@ -327,7 +327,7 @@ class ReferenceChecker:
         Fences are a markdown construct, so every line of any other file is
         yielded as it is read.
         """
-        if file_path.suffix != '.md':
+        if not self.is_markdown(file_path):
             yield from enumerate(lines, 1)
             return
 
@@ -335,8 +335,15 @@ class ReferenceChecker:
             if kind is not LineKind.ANOTHER_LANGUAGE:
                 yield line_num, line
 
+    # Markdown is read for fences, frontmatter and documented commands, and --skip-docs leaves it out.
+    MARKDOWN_SUFFIXES = frozenset({'.md'})
+
     # Files holding sentences rather than commands or code.
-    PROSE_SUFFIXES = frozenset({'.md', '.txt', '.rst', '.adoc', '.org', '.html', '.htm', '.tex'})
+    PROSE_SUFFIXES = MARKDOWN_SUFFIXES | {'.txt', '.rst', '.adoc', '.org', '.html', '.htm', '.tex'}
+
+    @classmethod
+    def is_markdown(cls, file_path: Path) -> bool:
+        return file_path.suffix in cls.MARKDOWN_SUFFIXES
 
     SHELL_SUFFIXES = frozenset({'.sh', '.bash', '.zsh', '.ksh'})
 
@@ -375,7 +382,7 @@ class ReferenceChecker:
         could a shell run it, and is it a sentence — cannot disagree about where
         a block opens or closes. Fence markers are not yielded at all.
         """
-        if file_path.suffix != '.md':
+        if not self.is_markdown(file_path):
             kind = self.kind_of_file(file_path, lines[0] if lines else '')
             for line_num, line in enumerate(lines, 1):
                 yield line_num, line, kind
@@ -538,7 +545,7 @@ class ReferenceChecker:
         single-file argument is read once and --skip-docs can exclude it.
         """
         reads_markdown = not self.skip_docs
-        return [f for f in self.find_files() if (reads_markdown and f.suffix == '.md') or self.declares_shell(f)]
+        return [f for f in self.find_files() if (reads_markdown and self.is_markdown(f)) or self.declares_shell(f)]
 
     def declares_shell(self, file_path: Path) -> bool:
         """Whether the file is shell by its suffix, or by its shebang when it has no suffix.
@@ -558,7 +565,7 @@ class ReferenceChecker:
 
     def text_search_files(self) -> list[Path]:
         """Every file a pattern or a name is looked for in: the whole walk, less markdown under --skip-docs."""
-        return [f for f in self.find_files() if not (self.skip_docs and f.suffix == '.md')]
+        return [f for f in self.find_files() if not (self.skip_docs and self.is_markdown(f))]
 
     def scanning(self, files: list[Path]) -> list[Path]:
         """These files, counted in `files_scanned` before a check reads them."""
@@ -1365,7 +1372,7 @@ class ReferenceChecker:
 
         Prose has no assignments, so it borrows `_root_variables`.
         """
-        if file_path.suffix == '.md':
+        if self.is_markdown(file_path):
             return dict(self._root_variables())
         lines = self.lines_of(file_path)
         if lines is None:

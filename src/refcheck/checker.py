@@ -1106,7 +1106,7 @@ class ReferenceChecker:
         by_target = {self._anchored(old): (old, description) for old, description in moved.items()}
         credited: set[tuple[Path, int, str]] = set()
         for issue in self.issues:
-            if issue.check_type not in (CheckType.SOURCE, CheckType.SCRIPT) or not issue.target:
+            if not issue.check_type.is_broken_reference or not issue.target:
                 continue
             move = by_target.get(self._anchored(issue.target))
             if move:

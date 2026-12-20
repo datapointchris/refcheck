@@ -53,6 +53,11 @@ class CheckType(Enum):
     FRAGILE_CWD = 'fragile_cwd_path'
     FRAGILE_REFACTOR = 'fragile_traversal_path'
 
+    @property
+    def is_broken_reference(self) -> bool:
+        """A `source` or `bash` target that does not resolve, the one kind a move can repair and a rule can suggest for."""
+        return self in (CheckType.SOURCE, CheckType.SCRIPT)
+
 
 @dataclass
 class Issue:
@@ -411,11 +416,7 @@ def print_rules_hint(issues: list[Issue], rules_path: Path | None) -> None:
     if rules_path is None or rules_path.exists():
         return
 
-    unsuggested = [
-        issue
-        for issue in issues
-        if issue.check_type in (CheckType.SOURCE, CheckType.SCRIPT) and not issue.similar_files and not issue.suggestion
-    ]
+    unsuggested = [issue for issue in issues if issue.check_type.is_broken_reference and not issue.similar_files and not issue.suggestion]
     if not unsuggested:
         return
 

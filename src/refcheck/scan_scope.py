@@ -1,7 +1,9 @@
 """Which files and directories a scan reads."""
 
 import re
+from collections.abc import Callable
 from collections.abc import Iterable
+from collections.abc import Sequence
 from dataclasses import dataclass
 from fnmatch import translate as fnmatch_translate
 from glob import translate as glob_translate
@@ -80,34 +82,6 @@ RECORDED_FIXTURE_PATTERNS = (
 )
 
 
-@dataclass(frozen=True)
-class BuiltinLayer:
-    """One built-in list of exclusions, under the name `config show` prints it by.
-
-    `rule` describes a layer decided by a predicate rather than a list, which
-    `ScanScope` applies itself.
-    """
-
-    name: str
-    directories: frozenset[str] = frozenset()
-    patterns: tuple[str, ...] = ()
-    rule: str | None = None
-    read_under_test_mode: bool = False
-
-
-BUILTIN_LAYERS = (
-    BuiltinLayer('directory names', directories=EXCLUDED_DIRECTORY_NAMES),
-    BuiltinLayer('build output', rule='a target directory beside a Cargo.toml'),
-    BuiltinLayer('patterns', patterns=EXCLUDED_PATTERNS),
-    BuiltinLayer('recorded fixtures', patterns=RECORDED_FIXTURE_PATTERNS, read_under_test_mode=True),
-)
-
-
-def builtin_layers(test_mode: bool) -> list[BuiltinLayer]:
-    """The built-in layers a scan applies, less the ones --test-mode reads."""
-    return [layer for layer in BUILTIN_LAYERS if not (test_mode and layer.read_under_test_mode)]
-
-
 def is_cargo_build_dir(directory: Path) -> bool:
     """Whether a directory is Cargo's build output, which sits beside the Cargo.toml that owns it.
 
@@ -118,6 +92,48 @@ def is_cargo_build_dir(directory: Path) -> bool:
     still read.
     """
     return directory.name == 'target' and (directory.parent / 'Cargo.toml').is_file()
+
+
+@dataclass(frozen=True)
+class BuiltinLayer:
+    """One built-in list of exclusions, under the name `config show` prints it by.
+
+    `excludes_directory` decides a layer that a list cannot hold, from the
+    directory itself, and `rule` is how `config show` describes it.
+    """
+
+    name: str
+    directories: frozenset[str] = frozenset()
+    patterns: tuple[str, ...] = ()
+    rule: str | None = None
+    excludes_directory: Callable[[Path], bool] | None = None
+    read_under_test_mode: bool = False
+
+
+BUILTIN_LAYERS = (
+    BuiltinLayer('directory names', directories=EXCLUDED_DIRECTORY_NAMES),
+    BuiltinLayer('build output', rule='a target directory beside a Cargo.toml', excludes_directory=is_cargo_build_dir),
+    BuiltinLayer('patterns', patterns=EXCLUDED_PATTERNS),
+    BuiltinLayer('recorded fixtures', patterns=RECORDED_FIXTURE_PATTERNS, read_under_test_mode=True),
+)
+
+
+def builtin_layers(test_mode: bool) -> list[BuiltinLayer]:
+    """The built-in layers a scan applies, less the ones --test-mode reads."""
+    return [layer for layer in BUILTIN_LAYERS if not (test_mode and layer.read_under_test_mode)]
+
+
+def excluded_by_a_builtin_directory_layer(directory: Path) -> bool:
+    """Whether a built-in layer excludes this whole directory, by its name or by what sits beside it.
+
+    The pattern layers are not asked. Each of those excludes files by what
+    they record, and a directory one of them matches still holds files a
+    repo authors.
+    """
+    return any(
+        directory.name in layer.directories or (layer.excludes_directory is not None and layer.excludes_directory(directory))
+        for layer in BUILTIN_LAYERS
+    )
 
 
 def _right_anchored(pattern: str) -> str:
@@ -143,10 +159,18 @@ class ScanScope:
 
     BINARY_SUFFIXES = {'.pyc', '.so', '.o', '.a', '.dylib'}
 
-    def __init__(self, root_dir: Path, exclude_dirs: set[str] | frozenset[str], exclude_patterns: list[str]):
+    def __init__(
+        self,
+        root_dir: Path,
+        exclude_dirs: set[str] | frozenset[str],
+        exclude_patterns: list[str],
+        directory_rules: Sequence[Callable[[Path], bool]] = (),
+    ):
+        """`directory_rules` each decide from a directory's absolute path whether its whole subtree is excluded."""
         self.root_dir = root_dir
         self.exclude_dirs = exclude_dirs
         self.exclude_patterns = exclude_patterns
+        self.directory_rules = tuple(directory_rules)
         self._by_name = _alternation(_right_anchored(pattern) for pattern in exclude_patterns if not pattern.startswith('/'))
         self._by_path = _alternation(fnmatch_translate(pattern) for pattern in exclude_patterns)
 
@@ -160,7 +184,11 @@ class ScanScope:
         layers = builtin_layers(test_mode)
         directories = frozenset(chain.from_iterable(layer.directories for layer in layers))
         patterns = [*chain.from_iterable(layer.patterns for layer in layers), *repo_patterns]
-        return cls(root_dir, directories, patterns)
+        rules = [layer.excludes_directory for layer in layers if layer.excludes_directory is not None]
+        return cls(root_dir, directories, patterns, rules)
+
+    def _excluded_by_a_directory_rule(self, rel_path: Path) -> bool:
+        return any(rule(self.root_dir / rel_path) for rule in self.directory_rules)
 
     def should_skip_directory(self, rel_path: Path) -> bool:
         """Whether a whole subtree is outside what the scan reads.
@@ -177,7 +205,7 @@ class ScanScope:
         """
         if any(part in self.exclude_dirs for part in rel_path.parts):
             return True
-        if is_cargo_build_dir(self.root_dir / rel_path):
+        if self._excluded_by_a_directory_rule(rel_path):
             return True
         return self._by_path.match(f'{rel_path.as_posix()}/') is not None
 
@@ -186,7 +214,8 @@ class ScanScope:
         if any(part in self.exclude_dirs for part in rel_path.parts):
             return True
 
-        if any(is_cargo_build_dir(self.root_dir / parent) for parent in rel_path.parents if parent.name == 'target'):
+        # The last parent is `.`, the root itself, which a scan never excludes.
+        if any(self._excluded_by_a_directory_rule(parent) for parent in rel_path.parents[:-1]):
             return True
 
         if self._matches_exclusion(rel_path):

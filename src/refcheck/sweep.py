@@ -27,8 +27,7 @@ from .output import Issue
 from .output import Unreadable
 from .registry import Registry
 from .registry import Repo
-from .scan_scope import EXCLUDED_DIRECTORY_NAMES
-from .scan_scope import is_cargo_build_dir
+from .scan_scope import excluded_by_a_builtin_directory_layer
 
 
 @dataclass
@@ -238,19 +237,15 @@ def held_filenames(roots: Sequence[Path]) -> set[str]:
     """Every filename a repo under these roots authors, whatever a scan would exclude.
 
     A repo's own exclusion says a file is not to be read, never that it is
-    absent, so the walk ignores it and opens nothing. The default exclusions
-    are skipped. Each holds dependencies, caches or build output, and a
-    `ci.yml` inside some package in `node_modules` is not the file a
-    citation names.
+    absent, so the walk ignores it and opens nothing. A directory a built-in
+    layer excludes whole is skipped. Each holds dependencies, caches or build
+    output, and a `ci.yml` inside some package in `node_modules` is not the
+    file a citation names.
     """
     held: set[str] = set()
     for root in roots:
         for parent, directories, files in os.walk(root):
-            directories[:] = [
-                directory
-                for directory in directories
-                if directory not in EXCLUDED_DIRECTORY_NAMES and not is_cargo_build_dir(Path(parent) / directory)
-            ]
+            directories[:] = [directory for directory in directories if not excluded_by_a_builtin_directory_layer(Path(parent) / directory)]
             held.update(files)
     return held
 

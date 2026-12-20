@@ -152,8 +152,9 @@ repos from another's.
 
 `ScanScope` in `scan_scope.py` decides what a scan reads. `BUILTIN_LAYERS`
 there is the one list of built-in exclusions: the checker builds its scope from
-it, `config show` prints it, and the sweep's filename index skips its directory
-names.
+it, `config show` prints it, and the sweep's filename index skips each
+directory it excludes whole. A layer that a list cannot hold carries its
+predicate as `excludes_directory`, and every walk applies it from there.
 `_matches_exclusion` reads every pattern two ways, `Path.match`'s and
 `fnmatch`'s. Each way is compiled once into one alternation, because every
 file the walk yields is asked against every pattern. `Path.match` is

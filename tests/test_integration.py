@@ -1728,6 +1728,8 @@ class TestOneQuestionPerRun:
             ['--pattern', 'old/', '--moves'],
             ['--pattern', 'old/', '--name', 'oldtool'],
             ['--name', 'oldtool', '--moves-since', 'HEAD'],
+            ['--pattern', 'old/', '--pattern', 'other/'],
+            ['--name', 'oldtool', '--name', 'othertool'],
         ],
     )
     def test_two_questions_are_a_usage_error(self, temp_git_repo, flags):

@@ -327,8 +327,8 @@ def check(
             rich_help_panel='Filters',
         ),
     ] = None,
-    pattern: Annotated[
-        str | None,
+    patterns: Annotated[
+        list[str] | None,
         typer.Option(
             '--pattern',
             help=(
@@ -356,8 +356,8 @@ def check(
         str | None,
         typer.Option('--moves-since', help='The same, for every move between REF and HEAD.', rich_help_panel='Pattern search'),
     ] = None,
-    name: Annotated[
-        str | None,
+    names: Annotated[
+        list[str] | None,
         typer.Option(
             '--name',
             help=(
@@ -415,6 +415,19 @@ def check(
     config = config_or_exit(root_dir)
     flag_patterns = list(exclude or [])
     config.exclude = [*config.exclude, *flag_patterns]
+
+    # Each flag is declared repeatable only so a repeat is seen. Click keeps
+    # the last of a plain option's repeats, and a run that searched for one
+    # would print a tick the caller reads as covering both.
+    for flag, given, each_run in (('--pattern', patterns, 'path'), ('--name', names, 'name')):
+        if given and len(given) > 1:
+            print(
+                f'refcheck: {flag} was given {len(given)} times, and a run hunts for one {each_run}, so run check once per {each_run}.',
+                file=sys.stderr,
+            )
+            raise typer.Exit(2)
+    pattern = patterns[0] if patterns else None
+    name = names[0] if names else None
 
     asked = Question.asked(pattern=pattern, name=name, moves=check_moves or bool(moves_since))
 

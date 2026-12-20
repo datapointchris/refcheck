@@ -1,7 +1,9 @@
 """Output formatting and result printing."""
 
 import json
+import shutil
 import sys
+import textwrap
 from dataclasses import dataclass
 from dataclasses import field
 from enum import Enum
@@ -401,7 +403,20 @@ def print_resolved(rows: 'list[Resolved]') -> None:
                 print(f'{"":<{width}}    {item}')
         else:
             print(f'{row.key:<{width}}  {row.value if row.value is not None else "none"}')
-        print(f'{"":<{width}}    from {row.layer}' + (f': {row.note}' if row.note else ''))
+        # A note can hold the command to run next, so its wrapped lines hang
+        # under the text after `from` rather than falling to the margin.
+        indent = ' ' * (width + 4)
+        source = f'from {row.layer}' + (f': {row.note}' if row.note else '')
+        print(
+            textwrap.fill(
+                source,
+                width=shutil.get_terminal_size().columns,
+                initial_indent=indent,
+                subsequent_indent=indent + ' ' * len('from '),
+                break_long_words=False,
+                break_on_hyphens=False,
+            )
+        )
 
 
 def unsuggested_broken_references(issues: list[Issue], rules_path: Path | None) -> list[Issue]:

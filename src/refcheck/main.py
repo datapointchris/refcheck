@@ -387,7 +387,7 @@ def check(
         bool,
         typer.Option(
             '--json',
-            help='Print the report as one JSON document on stdout, in the shape schemas/check.schema.json publishes.',
+            help='Print the report as one JSON document on stdout.',
             rich_help_panel='Output',
         ),
     ] = False,
@@ -659,14 +659,14 @@ config_app = typer.Typer(
 app.add_typer(config_app, rich_help_panel=MAINTENANCE_PANEL)
 
 
-def json_option(schema: str):
-    return typer.Option('--json', help=f'Print one JSON document on stdout, in the shape schemas/{schema} publishes.')
+def json_option():
+    return typer.Option('--json', help='Print one JSON document on stdout.')
 
 
 @config_app.command(name='show', epilog=CONFIG_EPILOG)
 def config_show(
     path: Annotated[Path | None, typer.Argument(help='The directory a run would start in. Defaults to the current one.')] = None,
-    as_json: Annotated[bool, json_option('config-show.schema.json')] = False,
+    as_json: Annotated[bool, json_option()] = False,
 ):
     """Every value a run resolves, and the layer that set it: config files, rules file, history window and exclusions."""
     start = path.resolve() if path else Path.cwd()
@@ -752,7 +752,7 @@ def rules_learn():
 @rules_app.command(name='show', epilog=RULES_EPILOG)
 def rules_show(
     checkout: Annotated[Path | None, typer.Argument(help=CHECKOUT_HELP)] = None,
-    as_json: Annotated[bool, json_option('rules-show.schema.json')] = False,
+    as_json: Annotated[bool, json_option()] = False,
 ):
     """Where a checkout's rules are, and every mapping in them."""
     root = checkout_or_exit(checkout)
@@ -771,7 +771,7 @@ def rules_show(
 
 
 @rules_app.command(name='list', epilog=RULES_EPILOG)
-def rules_list(as_json: Annotated[bool, json_option('rules-list.schema.json')] = False):
+def rules_list(as_json: Annotated[bool, json_option()] = False):
     """Every checkout with rules on this machine, marking the ones no longer there."""
     learned = [(root, path, (root / '.git').exists()) for root, path in learned_checkouts()]
     if as_json:

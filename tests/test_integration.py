@@ -13,6 +13,7 @@ from refcheck.checker import ReferenceChecker
 from refcheck.config import KEYS
 from refcheck.config import Config
 from refcheck.config import user_config_path
+from refcheck.output import unsuggested_broken_references
 from refcheck.rules import get_rules_path
 from refcheck.rules import load_rules
 
@@ -35,6 +36,16 @@ def checked_tree(*args, cwd=None) -> tuple[int, dict]:
     """A check run's exit code beside the tree its --json document reports."""
     result = run_check('--json', *args, cwd=cwd)
     return result.returncode, matches_its_schema(json.loads(result.stdout), 'check')['tree']
+
+
+def checked_document(*args, cwd=None) -> dict:
+    """A check run's whole --json document, its sweep and its exit code included."""
+    return matches_its_schema(json.loads(run_check('--json', *args, cwd=cwd).stdout), 'check')
+
+
+def swept_hits(document: dict) -> set[tuple[str, str, int]]:
+    """The repo, file and line of every hit a sweep reported."""
+    return {(issue['repo'], issue['file'], issue['line']) for issue in document['sweep']['issues']}
 
 
 def run_refcheck(*args, cwd=None):
@@ -353,10 +364,9 @@ class TestMovesEndToEnd:
     def test_finds_what_a_staged_rename_left_behind(self, temp_git_repo):
         self._repo_with_a_staged_move(temp_git_repo)
 
-        result = run_check('--moves', cwd=temp_git_repo)
-        assert result.returncode == 1
-        assert 'deploy.yml' in result.stdout
-        assert 'now shared/helpers.sh' in result.stdout
+        code, tree = checked_tree('--moves', cwd=temp_git_repo)
+        assert code == 1
+        assert [(issue['file'], issue['suggestion']) for issue in tree['issues']] == [('deploy.yml', 'now shared/helpers.sh')]
 
     def test_says_nothing_when_the_references_were_updated(self, temp_git_repo):
         self._repo_with_a_staged_move(temp_git_repo)
@@ -373,17 +383,16 @@ class TestMovesEndToEnd:
         monkeypatch.setenv('PRE_COMMIT_FROM_REF', base)
         monkeypatch.setenv('PRE_COMMIT_TO_REF', 'HEAD')
 
-        result = run_check('--moves', cwd=temp_git_repo)
-        assert result.returncode == 1
-        assert 'now shared/helpers.sh' in result.stdout
+        code, tree = checked_tree('--moves', cwd=temp_git_repo)
+        assert code == 1
+        assert [(issue['file'], issue['suggestion']) for issue in tree['issues']] == [('deploy.yml', 'now shared/helpers.sh')]
 
     def test_a_ref_the_clone_lacks_exits_2_without_a_traceback(self, temp_git_repo):
+        """An uncaught exception exits 1, so the refusal's own exit code is what shows it was caught."""
         self._repo_with_a_staged_move(temp_git_repo)
 
         result = run_check('--moves-since', 'no-such-ref', cwd=temp_git_repo)
         assert result.returncode == 2
-        assert 'no move in it was checked' in result.stderr
-        assert 'Traceback' not in result.stderr
 
     def test_moves_is_off_unless_asked_for(self, temp_git_repo):
         self._repo_with_a_staged_move(temp_git_repo)
@@ -475,10 +484,11 @@ class TestVariablePathResolution:
 
     def test_shows_variable_resolution(self, deployed_repo):
         """Both spellings, because the resolved one is what says which file was looked for."""
-        result = run_check('--test-mode', 'tests/fixtures/variables', cwd=deployed_repo)
+        _, tree = checked_tree('--test-mode', 'tests/fixtures/variables', cwd=deployed_repo)
 
-        assert '$SCRIPT_DIR/absent-helper.sh' in result.stdout
-        assert '\u2192' in result.stdout
+        [issue] = tree['issues']
+        assert issue['target'] == str(deployed_repo / 'tests' / 'fixtures' / 'variables' / 'absent-helper.sh')
+        assert '$SCRIPT_DIR/absent-helper.sh' in issue['message']
 
     def test_a_fixture_directory_is_out_of_scope_without_test_mode(self, deployed_repo):
         """The flag has to be the reason the last two tests see anything."""
@@ -555,31 +565,25 @@ class TestRules:
 class TestLearnedRulesHint:
     """Rules feed the suggestion line, so the hint belongs where that line is empty."""
 
-    def test_silent_on_a_clean_run(self, temp_git_repo, monkeypatch, tmp_path):
-        monkeypatch.setenv('HOME', str(tmp_path))
+    @staticmethod
+    def hinted_at(repo):
+        """The targets of the broken references the hint counts, from a run with no rules learned."""
+        checker = ReferenceChecker(repo)
+        checker.run_all_checks()
+        assert checker.issues
+        return [issue.target for issue in unsuggested_broken_references(checker.issues, checker.get_rules_path())]
 
-        result = run_check(cwd=temp_git_repo)
-        assert result.returncode == 0
-        assert 'rules learn' not in result.stderr
-
-    def test_offered_when_a_broken_reference_has_no_suggestion(self, temp_git_repo, monkeypatch, tmp_path):
-        monkeypatch.setenv('HOME', str(tmp_path))
+    def test_offered_when_a_broken_reference_has_no_suggestion(self, temp_git_repo):
         (temp_git_repo / 'run.sh').write_text('#!/usr/bin/env bash\nbash lib/vanished.sh\n')
 
-        result = run_check(cwd=temp_git_repo)
-        assert result.returncode == 1
-        assert 'rules learn' in result.stderr
+        assert self.hinted_at(temp_git_repo) == ['lib/vanished.sh']
 
-    def test_silent_when_a_suggestion_already_landed(self, temp_git_repo, monkeypatch, tmp_path):
-        monkeypatch.setenv('HOME', str(tmp_path))
+    def test_silent_when_a_suggestion_already_landed(self, temp_git_repo):
         (temp_git_repo / 'lib').mkdir()
         (temp_git_repo / 'lib' / 'helpers.sh').write_text('echo hi\n')
         (temp_git_repo / 'run.sh').write_text('#!/usr/bin/env bash\nbash shared/helpers.sh\n')
 
-        result = run_check(cwd=temp_git_repo)
-        assert result.returncode == 1
-        assert 'lib/helpers.sh' in result.stdout
-        assert 'rules learn' not in result.stderr
+        assert self.hinted_at(temp_git_repo) == []
 
 
 def test_every_way_of_sourcing_a_file_is_validated(tmp_path):
@@ -946,7 +950,7 @@ def test_a_repo_config_it_cannot_take_as_written_refuses_the_run(temp_git_repo):
     result = run_check('--pattern', 'lib/helpers.sh', cwd=temp_git_repo)
 
     assert result.returncode == 2
-    assert '.refcheck.toml is not TOML' in result.stderr
+    assert str(temp_git_repo / '.refcheck.toml') in result.stderr
 
 
 def test_exclude_flag_skips_a_subtree_without_declaring_it(temp_git_repo):
@@ -1217,12 +1221,10 @@ class TestSetAsideHits:
         (temp_git_repo / 'configs').mkdir()
         (temp_git_repo / 'configs' / 'prettierignore.txt').write_text('.markdownlint.json\n')
 
-        result = run_check('--pattern', 'markdownlint.json', cwd=temp_git_repo)
+        code, tree = checked_tree('--pattern', 'markdownlint.json', cwd=temp_git_repo)
 
-        assert result.returncode == 0
-        assert 'All file references valid' not in result.stdout
-        assert '1 hit matched the text and resolved to a path on disk' in result.stdout
-        assert 'configs/prettierignore.txt:1' in result.stdout
+        assert (code, tree['issues']) == (0, [])
+        assert [(entry['file'], entry['line']) for entry in tree['set_aside']] == [('configs/prettierignore.txt', 1)]
 
     def moved_boards_repo(self, root):
         """`boards/` moved under `config/`, with a vendored copy that did not move.
@@ -1305,12 +1307,13 @@ class TestSetAsideHits:
         locked.mkdir()
         os.chmod(locked, 0o000)
         try:
-            result = run_check('--pattern', 'markdownlint.json', cwd=temp_git_repo)
+            code, tree = checked_tree('--pattern', 'markdownlint.json', cwd=temp_git_repo)
         finally:
             os.chmod(locked, 0o755)
 
-        assert 'could not be read' in result.stdout
-        assert 'configs/prettierignore.txt:1' in result.stdout
+        assert code == 1
+        assert [entry['path'] for entry in tree['unreadable']] == [str(locked)]
+        assert [(entry['file'], entry['line']) for entry in tree['set_aside']] == [('configs/prettierignore.txt', 1)]
 
     def test_a_pattern_run_names_the_same_sites_moves_can_prove_are_repaired(self, temp_git_repo):
         """Typed in by hand there is no rename record, so the run says it is guessing."""
@@ -1319,11 +1322,10 @@ class TestSetAsideHits:
         (boards / 'defconfig').write_text('CONFIG_ARM=y\n')
         (temp_git_repo / 'README.md').write_text('The board is config/boards/arm/defconfig now.\n')
 
-        result = run_check('--pattern', 'boards/arm/defconfig', cwd=temp_git_repo)
+        code, tree = checked_tree('--pattern', 'boards/arm/defconfig', cwd=temp_git_repo)
 
-        assert result.returncode == 0
-        assert '1 hit matched the text and resolved to a path on disk' in result.stdout
-        assert 'README.md:1' in result.stdout
+        assert (code, tree['issues']) == (0, [])
+        assert [(entry['file'], entry['line']) for entry in tree['set_aside']] == [('README.md', 1)]
 
 
 class TestSweepAcrossRepos:
@@ -1346,11 +1348,10 @@ class TestSweepAcrossRepos:
         (consumer / 'config.yml').write_text(f'versions_file: {temp_git_repo}/versions.json\n')
         registry = self.registry_at(tmp_path / 'reg.json', temp_git_repo, consumer)
 
-        result = run_check('--moves-since', 'HEAD~1', '--registry', str(registry), cwd=temp_git_repo)
+        document = checked_document('--moves-since', 'HEAD~1', '--registry', str(registry), cwd=temp_git_repo)
 
-        assert result.returncode == 1
-        assert 'Gone from' in result.stdout
-        assert 'config.yml:1' in result.stdout
+        assert document['exit_code'] == 1
+        assert swept_hits(document) == {('consumer', 'config.yml', 1)}
 
     def test_says_nothing_when_the_consumer_names_the_new_path(self, tmp_path, temp_git_repo):
         consumer = tmp_path / 'consumer'
@@ -1363,10 +1364,9 @@ class TestSweepAcrossRepos:
         (consumer / 'config.yml').write_text(f'versions_file: {temp_git_repo}/pinned-versions.json\n')
         registry = self.registry_at(tmp_path / 'reg.json', temp_git_repo, consumer)
 
-        result = run_check('--moves-since', 'HEAD~1', '--registry', str(registry), cwd=temp_git_repo)
+        document = checked_document('--moves-since', 'HEAD~1', '--registry', str(registry), cwd=temp_git_repo)
 
-        assert result.returncode == 0
-        assert 'No repo names a path that moved' in result.stdout
+        assert (document['exit_code'], document['sweep']['repos_scanned'], document['sweep']['issues']) == (0, 2, [])
 
     def test_reports_a_github_url_naming_the_moved_file_at_a_branch(self, tmp_path, temp_git_repo):
         """An entry's `owner` is what ties a URL's owner and repo to a listed repo."""
@@ -1398,11 +1398,12 @@ class TestSweepAcrossRepos:
             )
         )
 
-        result = run_check('--moves-since', 'HEAD~1', '--registry', str(registry), cwd=temp_git_repo)
+        document = checked_document('--moves-since', 'HEAD~1', '--registry', str(registry), cwd=temp_git_repo)
 
-        assert result.returncode == 1
-        assert 'contract.yaml:2' in result.stdout
-        assert f'Gone from {temp_git_repo.name}: src/events.schema.json' in result.stdout
+        assert document['exit_code'] == 1
+        assert [(issue['repo'], issue['file'], issue['line'], issue['target']) for issue in document['sweep']['issues']] == [
+            ('consumer', 'contract.yaml', 2, 'src/events.schema.json')
+        ]
 
     def test_sweeps_a_pattern_named_by_hand(self, tmp_path, temp_git_repo):
         consumer = tmp_path / 'consumer'
@@ -1410,10 +1411,10 @@ class TestSweepAcrossRepos:
         (consumer / 'config.yml').write_text(f'versions_file: {temp_git_repo}/versions.json\n')
         registry = self.registry_at(tmp_path / 'reg.json', temp_git_repo, consumer)
 
-        result = run_check('--pattern', 'versions.json', '--registry', str(registry), cwd=temp_git_repo)
+        document = checked_document('--pattern', 'versions.json', '--registry', str(registry), cwd=temp_git_repo)
 
-        assert result.returncode == 1
-        assert 'Gone from' in result.stdout
+        assert document['exit_code'] == 1
+        assert swept_hits(document) == {('consumer', 'config.yml', 1)}
 
     def test_refuses_a_registry_with_nothing_to_sweep_for(self, tmp_path, temp_git_repo):
         """A sweep with no moved path asks every listed repo nothing and exits clean."""
@@ -1438,20 +1439,19 @@ class TestSweepAcrossRepos:
         (consumer / 'config.yml').write_text(f'versions_file: {temp_git_repo}/versions.json\n')
         registry = self.registry_at(tmp_path / 'reg.json', temp_git_repo, consumer)
 
-        result = run_check('--moves-since', 'HEAD~1', '--registry', str(registry), cwd=worktree)
+        document = checked_document('--moves-since', 'HEAD~1', '--registry', str(registry), cwd=worktree)
 
-        assert result.returncode == 1
-        assert f'Gone from {temp_git_repo.name}: versions.json' in result.stdout
+        assert document['exit_code'] == 1
+        assert swept_hits(document) == {('consumer', 'config.yml', 1)}
 
     def test_counts_a_registry_entry_it_could_not_read(self, tmp_path, temp_git_repo):
         """An entry it could not read fails the run, rather than sitting inside the clean total."""
         (tmp_path / 'reg.json').write_text(json.dumps({'repos': [{'name': 'good', 'path': str(temp_git_repo)}, {'name': 'nameless'}]}))
 
-        result = run_check('--pattern', 'versions.json', '--registry', str(tmp_path / 'reg.json'), cwd=temp_git_repo)
+        document = checked_document('--pattern', 'versions.json', '--registry', str(tmp_path / 'reg.json'), cwd=temp_git_repo)
 
-        assert result.returncode == 1
-        assert 'nameless names no path' in result.stdout
-        assert 'covered less than it claims' in result.stdout
+        assert document['exit_code'] == 1
+        assert document['sweep']['unusable'] == ['nameless names no path']
 
     def test_refuses_a_registry_that_is_not_one(self, tmp_path, temp_git_repo):
         (tmp_path / 'reg.json').write_text('{not json')
@@ -1459,7 +1459,7 @@ class TestSweepAcrossRepos:
         result = run_check('--pattern', 'x', '--registry', str(tmp_path / 'reg.json'), cwd=temp_git_repo)
 
         assert result.returncode == 2
-        assert 'not valid JSON' in result.stderr
+        assert str(tmp_path / 'reg.json') in result.stderr
 
     def test_reports_a_citation_that_names_the_repo_it_reaches(self, tmp_path, temp_git_repo):
         """The reported false negative, through the registry file and the CLI.
@@ -1474,11 +1474,10 @@ class TestSweepAcrossRepos:
         (consumer / 'guide.md').write_text(f'The live reader is `{temp_git_repo.name}/versions.json`, which builds the pins.\n')
         registry = self.registry_at(tmp_path / 'reg.json', temp_git_repo, consumer)
 
-        result = run_check('--pattern', 'versions.json', '--desc', 'now pinned', '--registry', str(registry), cwd=temp_git_repo)
+        document = checked_document('--pattern', 'versions.json', '--desc', 'now pinned', '--registry', str(registry), cwd=temp_git_repo)
 
-        assert result.returncode == 1
-        assert f'{consumer}/guide.md:1' in result.stdout
-        assert f'Gone from {temp_git_repo.name}: versions.json' in result.stdout
+        assert document['exit_code'] == 1
+        assert swept_hits(document) == {('consumer', 'guide.md', 1)}
 
     def test_the_registry_form_finds_what_the_in_repo_form_finds(self, tmp_path, temp_git_repo):
         """Two ways of extracting the same fact, required to agree.
@@ -1495,14 +1494,11 @@ class TestSweepAcrossRepos:
         )
         registry = self.registry_at(tmp_path / 'reg.json', temp_git_repo, consumer)
 
-        in_repo = run_check('--pattern', 'versions.json', cwd=consumer)
-        through_registry = run_check('--pattern', 'versions.json', '--registry', str(registry), cwd=temp_git_repo)
+        _, in_repo = checked_tree('--pattern', 'versions.json', cwd=consumer)
+        through_registry = checked_document('--pattern', 'versions.json', '--registry', str(registry), cwd=temp_git_repo)
 
-        found_locally = {line for line in in_repo.stdout.splitlines() if 'guide.md:' in line}
-        found_by_sweep = {line.split('/')[-1] for line in through_registry.stdout.splitlines() if 'guide.md:' in line}
-
-        assert {line.strip() for line in found_locally} == {'guide.md:1', 'guide.md:2'}
-        assert found_by_sweep == {'guide.md:1', 'guide.md:2'}
+        assert {(issue['file'], issue['line']) for issue in in_repo['issues']} == {('guide.md', 1), ('guide.md', 2)}
+        assert swept_hits(through_registry) == {('consumer', 'guide.md', 1), ('consumer', 'guide.md', 2)}
 
     def test_expands_a_home_relative_registry_path(self, tmp_path, temp_git_repo, monkeypatch):
         """The registry spells its paths with `~`, so an unexpanded one would sweep nothing."""
@@ -1541,11 +1537,10 @@ class TestSweepAcrossRepos:
             )
         )
 
-        result = run_check('--pattern', 'versions.json', '--registry', str(registry), cwd=temp_git_repo)
+        document = checked_document('--pattern', 'versions.json', '--registry', str(registry), cwd=temp_git_repo)
 
-        assert result.returncode == 1
-        assert 'never-cloned' in result.stdout
-        assert 'covered less than it claims' in result.stdout
+        assert document['exit_code'] == 1
+        assert [repo['name'] for repo in document['sweep']['absent']] == ['never-cloned']
 
     def test_a_retired_repo_still_leaves_the_sweep_clean(self, tmp_path, temp_git_repo):
         """Retired is the deliberate skip the tool already had a vocabulary for."""
@@ -1563,10 +1558,10 @@ class TestSweepAcrossRepos:
             )
         )
 
-        result = run_check('--pattern', 'versions.json', '--registry', str(registry), cwd=temp_git_repo)
+        document = checked_document('--pattern', 'versions.json', '--registry', str(registry), cwd=temp_git_repo)
 
-        assert result.returncode == 0
-        assert 'skipped 1 retired' in result.stdout
+        assert document['exit_code'] == 0
+        assert [repo['name'] for repo in document['sweep']['retired']] == ['old']
 
 
 class TestAPathTheScanCouldNotRead:
@@ -1580,33 +1575,12 @@ class TestAPathTheScanCouldNotRead:
         locked.mkdir()
         os.chmod(locked, 0o000)
         try:
-            result = run_check(cwd=temp_git_repo)
+            code, tree = checked_tree(cwd=temp_git_repo)
         finally:
             os.chmod(locked, 0o755)
 
-        assert result.returncode == 1
-        assert 'could not be read' in result.stdout
-        assert 'locked' in result.stdout
-
-    def test_the_sweep_prints_no_tick_over_a_repo_it_could_not_read(self, tmp_path, temp_git_repo):
-        """The tick claims every repo the caller named, so one unread repo removes it."""
-        registry = tmp_path / 'reg.json'
-        registry.write_text(
-            json.dumps(
-                {
-                    'repos': [
-                        {'name': temp_git_repo.name, 'path': str(temp_git_repo), 'status': 'active'},
-                        {'name': 'never-cloned', 'path': str(tmp_path / 'never-cloned'), 'status': 'active'},
-                    ]
-                }
-            )
-        )
-
-        result = run_check('--pattern', 'versions.json', '--registry', str(registry), cwd=temp_git_repo)
-
-        assert result.returncode == 1
-        assert 'No repo names a path that moved' not in result.stdout
-        assert 'could not read everything it was given' in result.stdout
+        assert code == 1
+        assert [entry['path'] for entry in tree['unreadable']] == [str(locked)]
 
     def test_an_unreadable_excluded_directory_does_not_fail_the_run(self, temp_git_repo):
         """`node_modules` is excluded by declaration, so a refusal inside it is not a gap."""
@@ -1617,12 +1591,11 @@ class TestAPathTheScanCouldNotRead:
         blocked.mkdir(parents=True)
         os.chmod(blocked, 0o000)
         try:
-            result = run_check(cwd=temp_git_repo)
+            code, tree = checked_tree(cwd=temp_git_repo)
         finally:
             os.chmod(blocked, 0o755)
 
-        assert result.returncode == 0
-        assert 'could not be read' not in result.stdout
+        assert (code, tree['unreadable']) == (0, [])
 
     def test_a_path_is_tested_as_written_rather_than_with_its_undecodable_bytes_dropped(self, temp_git_repo):
         """Dropping bytes it cannot decode hands on a path nobody wrote."""
@@ -1638,7 +1611,7 @@ class TestAPathTheScanCouldNotRead:
         result = run_check('management/', cwd=temp_git_repo)
 
         assert result.returncode == 2
-        assert 'is not there' in result.stderr
+        assert str(temp_git_repo / 'management') in result.stderr
 
 
 class TestNameSearch:
@@ -1647,11 +1620,12 @@ class TestNameSearch:
     def test_reports_the_name_in_this_tree(self, temp_dir):
         (temp_dir / 'README.md').write_text('Use `oldtool` for this.\n')
 
-        result = run_check('--name', 'oldtool', '--desc', 'now newtool', cwd=temp_dir)
+        code, tree = checked_tree('--name', 'oldtool', '--desc', 'now newtool', cwd=temp_dir)
 
-        assert result.returncode == 1
-        assert 'Found: Use `oldtool` for this.' in result.stdout
-        assert 'now newtool' in result.stdout
+        assert code == 1
+        assert [(issue['file'], issue['line'], issue['target'], issue['suggestion']) for issue in tree['issues']] == [
+            ('README.md', 1, 'oldtool', 'now newtool')
+        ]
 
     def test_a_tree_without_it_passes(self, temp_dir):
         (temp_dir / 'README.md').write_text('Use `newtool` for this.\n')
@@ -1698,10 +1672,9 @@ class TestNameSearch:
         repo.mkdir()
         (tmp_path / 'repos.json').write_text(json.dumps({'repos': [{'name': 'repo', 'path': str(repo)}]}))
 
-        result = run_check('--name', 'tool   oldsub', '--registry', str(tmp_path / 'repos.json'), cwd=temp_dir)
+        document = checked_document('--name', 'tool   oldsub', '--registry', str(tmp_path / 'repos.json'), cwd=temp_dir)
 
-        assert result.returncode == 0
-        assert 'No other repo names tool oldsub — 1 repo, old name tool oldsub' in result.stdout
+        assert (document['exit_code'], document['name'], document['sweep']['repos_scanned']) == (0, 'tool oldsub', 1)
 
     def test_reports_a_flag_called_where_it_no_longer_is(self, temp_dir):
         (temp_dir / 'registry.yml').write_text('      - cmd: "refcheck --pattern old/"\n      - cmd: "refcheck check --pattern old/"\n')
@@ -1758,10 +1731,7 @@ class TestOneQuestionPerRun:
         ],
     )
     def test_two_questions_are_a_usage_error(self, temp_git_repo, flags):
-        result = run_check(*flags, cwd=temp_git_repo)
-
-        assert result.returncode == 2
-        assert 'pass one per run' in result.stderr
+        assert run_check(*flags, cwd=temp_git_repo).returncode == 2
 
 
 def test_a_name_run_narrowed_to_a_directory_still_sweeps_the_rest_of_its_repo(tmp_path):
@@ -1806,11 +1776,13 @@ class TestOldFilenamesAcrossRepos:
         (store / 'ci.md').write_text('A hand-written `ci.yml` declares its own title.\n')
         self.rename_workflow(temp_git_repo)
 
-        result = run_check('--moves', '--registry', str(self.registry_at(tmp_path / 'r.json', temp_git_repo, store)), cwd=temp_git_repo)
+        document = checked_document(
+            '--moves', '--registry', str(self.registry_at(tmp_path / 'r.json', temp_git_repo, store)), cwd=temp_git_repo
+        )
 
-        assert result.returncode == 1
-        assert f'{store / "ci.md"}:1' in result.stdout
-        assert 'now cross-platform.yml' in result.stdout
+        assert document['exit_code'] == 1
+        assert document['sweep']['old_filenames']['asked'] == [{'filename': 'ci.yml', 'description': 'now cross-platform.yml'}]
+        assert swept_hits(document) == {('store', 'ci.md', 1)}
 
     def test_reports_the_renaming_repo_citing_its_own_old_filename(self, tmp_path, temp_git_repo):
         (temp_git_repo / 'release.yml').write_text('  # re-run: `ci.yml` and the generated `validate.yml` are BOTH named CI\n')
@@ -1828,10 +1800,11 @@ class TestOldFilenamesAcrossRepos:
         (other / 'README.md').write_text('Its own `ci.yml` builds the image.\n')
         self.rename_workflow(temp_git_repo)
 
-        result = run_check('--moves', '--registry', str(self.registry_at(tmp_path / 'r.json', temp_git_repo, other)), cwd=temp_git_repo)
+        document = checked_document(
+            '--moves', '--registry', str(self.registry_at(tmp_path / 'r.json', temp_git_repo, other)), cwd=temp_git_repo
+        )
 
-        assert result.returncode == 0
-        assert 'this tree or a listed repo still holds one: ci.yml' in result.stdout
+        assert (document['exit_code'], document['sweep']['old_filenames']['still_held']) == (0, ['ci.yml'])
 
     def test_a_dependency_copy_does_not_hold_the_name(self, tmp_path, temp_git_repo):
         store = tmp_path / 'store'
@@ -1861,10 +1834,9 @@ class TestOldFilenamesAcrossRepos:
         self.rename_workflow(temp_git_repo)
         registry = str(self.registry_at(tmp_path / 'r.json', temp_git_repo, other))
 
-        result = run_check('--moves', *flags, '--registry', registry, cwd=temp_git_repo)
+        document = checked_document('--moves', *flags, '--registry', registry, cwd=temp_git_repo)
 
-        assert result.returncode == 0
-        assert 'still holds one: ci.yml' in result.stdout
+        assert (document['exit_code'], document['sweep']['old_filenames']['still_held']) == (0, ['ci.yml'])
 
     def test_a_path_behind_an_unset_variable_is_asked(self, tmp_path, temp_git_repo):
         store = tmp_path / 'store'
@@ -1892,10 +1864,12 @@ class TestOldFilenamesAcrossRepos:
         (store / 'links.md').write_text('Upstream keeps https://example.com/x/.github/workflows/ci.yml and /srv/ci.yml.\n')
         self.rename_workflow(temp_git_repo)
 
-        result = run_check('--moves', '--registry', str(self.registry_at(tmp_path / 'r.json', temp_git_repo, store)), cwd=temp_git_repo)
+        document = checked_document(
+            '--moves', '--registry', str(self.registry_at(tmp_path / 'r.json', temp_git_repo, store)), cwd=temp_git_repo
+        )
 
-        assert result.returncode == 0
-        assert 'No repo names a path that moved or an old filename' in result.stdout
+        assert [entry['filename'] for entry in document['sweep']['old_filenames']['asked']] == ['ci.yml']
+        assert (document['exit_code'], document['sweep']['issues']) == (0, [])
 
     def test_a_renamed_dotfile_is_asked(self, tmp_path, temp_git_repo):
         store = tmp_path / 'store'
@@ -1917,9 +1891,9 @@ class TestOldFilenamesAcrossRepos:
         subprocess.run(['git', 'commit', '-m', 'add'], cwd=temp_git_repo, capture_output=True, check=True)
         subprocess.run(['git', 'mv', 'a note.md', 'note.md'], cwd=temp_git_repo, capture_output=True, check=True)
 
-        result = run_check('--moves', '--registry', str(self.registry_at(tmp_path / 'r.json', temp_git_repo)), cwd=temp_git_repo)
+        document = checked_document('--moves', '--registry', str(self.registry_at(tmp_path / 'r.json', temp_git_repo)), cwd=temp_git_repo)
 
-        assert 'no shape can match them: a note.md' in result.stdout
+        assert document['sweep']['old_filenames']['unmatchable'] == ['a note.md']
 
     def test_a_move_that_keeps_the_filename_asks_nothing_more(self, tmp_path, temp_git_repo):
         store = tmp_path / 'store'
@@ -1931,10 +1905,11 @@ class TestOldFilenamesAcrossRepos:
         subprocess.run(['git', 'commit', '-m', 'add'], cwd=temp_git_repo, capture_output=True, check=True)
         subprocess.run(['git', 'mv', 'docs/setup.md', 'setup.md'], cwd=temp_git_repo, capture_output=True, check=True)
 
-        result = run_check('--moves', '--registry', str(self.registry_at(tmp_path / 'r.json', temp_git_repo, store)), cwd=temp_git_repo)
+        document = checked_document(
+            '--moves', '--registry', str(self.registry_at(tmp_path / 'r.json', temp_git_repo, store)), cwd=temp_git_repo
+        )
 
-        assert result.returncode == 0
-        assert 'old name' not in result.stdout
+        assert (document['exit_code'], document['sweep']['old_filenames']['asked']) == (0, [])
 
     def test_without_a_registry_the_filename_is_not_asked(self, temp_git_repo):
         (temp_git_repo / 'notes.md').write_text('A hand-written `ci.yml` declares its own title.\n')

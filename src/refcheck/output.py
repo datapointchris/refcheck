@@ -404,19 +404,27 @@ def print_resolved(rows: 'list[Resolved]') -> None:
         print(f'{"":<{width}}    from {row.layer}' + (f': {row.note}' if row.note else ''))
 
 
-def print_rules_hint(issues: list[Issue], rules_path: Path | None) -> None:
-    """Mention learned rules only where they would have changed this output.
+def unsuggested_broken_references(issues: list[Issue], rules_path: Path | None) -> list[Issue]:
+    """The broken references that learned rules could have fed a suggestion, where this checkout has learned none.
 
     Rules feed exactly one thing: the "Possible matches" line under a broken
     reference. They detect nothing on their own, so a run that found nothing has
-    nothing to gain from them. Printed unconditionally the hint lands on nearly
-    every passing run, and a prompt to do maintenance with no finding behind it
-    is what teaches a reader to skim past the output.
+    nothing to gain from them, and neither does a reference that already
+    carries a suggestion.
     """
     if rules_path is None or rules_path.exists():
-        return
+        return []
+    return [issue for issue in issues if issue.check_type.is_broken_reference and not issue.similar_files and not issue.suggestion]
 
-    unsuggested = [issue for issue in issues if issue.check_type.is_broken_reference and not issue.similar_files and not issue.suggestion]
+
+def print_rules_hint(issues: list[Issue], rules_path: Path | None) -> None:
+    """Mention learned rules only where they would have changed this output.
+
+    Printed unconditionally the hint lands on nearly every passing run, and a
+    prompt to do maintenance with no finding behind it is what teaches a reader
+    to skim past the output.
+    """
+    unsuggested = unsuggested_broken_references(issues, rules_path)
     if not unsuggested:
         return
 

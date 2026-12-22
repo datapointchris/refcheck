@@ -245,6 +245,8 @@ class ReferenceChecker:
         self._lines: dict[Path, list[str] | None] = {}
         self._existing: dict[Path, bool] = {}
         self._similar: dict[str, list[str]] = {}
+        self._repo_roots: dict[Path, Path] = {}
+        self._assignments: dict[Path, dict[str, str]] = {}
         self._rules: dict | None = None
         self._rules_path: Path | None = None
         self.rules_unreadable: str | None = None
@@ -1341,8 +1343,15 @@ class ReferenceChecker:
             return target
 
     def find_repo_root(self, file_path: Path) -> Path:
-        """The repository holding this file, or the scan root when no repository does."""
-        return repository.root(file_path.parent) or self.root_dir
+        """The repository holding this file, or the scan root when no repository does.
+
+        Looked up once per directory, since a script may ask for every variable
+        it derives and its neighbors ask the same.
+        """
+        directory = file_path.parent
+        if directory not in self._repo_roots:
+            self._repo_roots[directory] = repository.root(directory) or self.root_dir
+        return self._repo_roots[directory]
 
     # NAME=value as a script assigns it, behind any declaration keyword.
     ASSIGNMENT = re.compile(r'^\s*(?:(?:export|local|readonly|declare(?:\s+-\w+)?)\s+)?([A-Za-z_]\w*)=(\S.*?)\s*$')
@@ -1370,10 +1379,16 @@ class ReferenceChecker:
         expects it. Anything else stays unresolved, and a reference through it
         is skipped rather than guessed.
 
-        Prose has no assignments, so it borrows `_root_variables`.
+        Prose has no assignments, so it borrows `_root_variables`. A script is
+        parsed once, because its own check and `_root_variables` both ask.
         """
         if self.is_markdown(file_path):
             return dict(self._root_variables())
+        if file_path not in self._assignments:
+            self._assignments[file_path] = self._parse_assignments(file_path)
+        return dict(self._assignments[file_path])
+
+    def _parse_assignments(self, file_path: Path) -> dict[str, str]:
         lines = self.lines_of(file_path)
         if lines is None:
             return {}

@@ -745,9 +745,11 @@ class ReferenceChecker:
         """Each hit on this line, widened to the whole path token holding it.
 
         Yields the token and whether the pattern begins it. A hit that begins
-        its own token has no path in front of it, which the two callers read in
-        opposite directions: in this repo that is a bare mention worth
-        reporting, and in another repo it is a name that cannot reach here.
+        its own token has no path in front of it, and the two callers read that
+        differently. In this repo it is a bare mention worth reporting where the
+        token is the pattern whole, and a longer path to resolve where it is
+        not. In another repo it reaches here only as a moved path that
+        `_names_a_moved_path` accepts.
 
         `:` is not a path character, so widening stops right after a URL
         scheme's `//`. A URL's path is not a path on disk —

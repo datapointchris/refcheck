@@ -68,12 +68,12 @@ its schema.
 - **`--pattern` and `--moves` in this tree** widen each hit to its whole path
   token (`_resolved_hits`). A token that resolves on disk is set aside and
   listed, never reported. A substring cannot tell a stale reference from a
-  longer correct path. A hit that opens its own token is reported. A hit
-  is dropped when path characters run unbroken from it back to a colon, as
-  they do in a URL's path. After a `?`, `=`, `#`, `@` or `%` in a URL, a hit is
-  judged as an ordinary path (`_path_tokens_around`). The rename record
-  `--moves` carries decides only which set-aside hits are listed, never what is
-  reported.
+  longer correct path. A hit standing alone as its whole token is reported. A
+  hit that opens a longer token is resolved like any other. A hit is dropped
+  when path characters run unbroken from it back to a colon, as they do in a
+  URL's path. After a `?`, `=`, `#`, `@` or `%` in a URL, a hit is judged as an
+  ordinary path (`_path_tokens_around`). The rename record `--moves` carries
+  decides only which set-aside hits are listed, never what is reported.
 - **`--registry`** reports a hit only when the path it names sits inside a
   listed repo and is not there (`_reaches_a_gone_path_in`). That rule is what
   makes a bare basename safe to sweep. The repo the paths moved in is always a

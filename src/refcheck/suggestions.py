@@ -77,7 +77,7 @@ class FileSuggestions:
             directory_names[:] = [name for name in directory_names if not self.scope.should_skip_directory(rel_dir / name)]
             for name in file_names:
                 rel_path = rel_dir / name
-                if (directory / name).is_file() and not self.scope.should_skip_file(rel_path):
+                if (directory / name).is_file() and not self.scope.should_skip_walked_file(rel_path):
                     files.append(rel_path)
         return sorted(files)
 

@@ -17,6 +17,7 @@ import pytest
 from refcheck import sweep
 from refcheck.registry import Registry
 from refcheck.registry import Repo
+from refcheck.scan_scope import ScanScope
 
 
 @pytest.fixture
@@ -718,14 +719,14 @@ class TestAPathGoneBeforeItIsReadIsNotACoverageGap:
         ending = consumer / 'build-tmp'
         ending.mkdir()
         (ending / 'notes.md').write_text('scratch\n')
-        iterdir = Path.iterdir
+        should_skip_directory = ScanScope.should_skip_directory
 
-        def list_after_it_is_removed(self):
-            if self == ending:
-                shutil.rmtree(self, ignore_errors=True)
-            return iterdir(self)
+        def judge_then_remove(self, rel_path):
+            if self.root_dir / rel_path == ending:
+                shutil.rmtree(ending)
+            return should_skip_directory(self, rel_path)
 
-        monkeypatch.setattr(Path, 'iterdir', list_after_it_is_removed)
+        monkeypatch.setattr(ScanScope, 'should_skip_directory', judge_then_remove)
         result = sweep.across_repos(repos_for(upstream, consumer), {'versions.json': 'x'})
 
         assert not result.unreached

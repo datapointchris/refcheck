@@ -646,8 +646,8 @@ class ReferenceChecker:
         except UnicodeDecodeError:
             return None
 
-    def _descend(self, root: Path) -> Iterator[Path]:
-        """Every file under root, skipping an excluded subtree without entering it.
+    def _descend(self, root: Path) -> Iterator[tuple[Path, Path]]:
+        """Every file under root with its repo-relative path, skipping an excluded subtree without entering it.
 
         Walked rather than globbed because a glob has nowhere to report a
         directory it could not enter. `Path.glob` swallows the kernel's refusal
@@ -659,38 +659,30 @@ class ReferenceChecker:
         scan does not read is not a coverage shortfall, so an unreadable
         `node_modules` must not fail a run that never intended to open it.
 
-        Iterative rather than recursive so a deep tree cannot exhaust the
-        stack, and a symlinked directory is not followed — descending one would
-        report the same files twice and can loop.
+        Each directory is judged once, as the walk reaches it, and its relative
+        path is worked out once for all the files in it.
+
+        A symlinked directory is not followed — descending one would report the
+        same files twice and can loop. `Path.walk` lists it among the files,
+        where `is_file` turns it away with sockets and broken links.
+        """
+        for directory, directory_names, file_names in root.walk(on_error=self._note_unlistable):
+            rel_dir = directory.relative_to(self.root_dir)
+            # Sorted, so directories that will not list are recorded in the same order on every run.
+            directory_names[:] = sorted(name for name in directory_names if not self.scope.should_skip_directory(rel_dir / name))
+            for name in file_names:
+                file_path = directory / name
+                if file_path.is_file():
+                    yield file_path, rel_dir / name
+
+    def _note_unlistable(self, error: OSError) -> None:
+        """Record a directory the walk could not list.
 
         A directory deleted after it was queued holds nothing to miss, so it is
         skipped rather than recorded, the same as a file `lines_of` finds gone.
         """
-        stack = [root]
-        while stack:
-            directory = stack.pop()
-            try:
-                entries = sorted(directory.iterdir())
-            except FileNotFoundError:
-                continue
-            except OSError as error:
-                self.note_unreadable(directory, error)
-                continue
-
-            for entry in entries:
-                if entry.is_symlink():
-                    if entry.is_file():
-                        yield entry
-                    continue
-                if entry.is_dir():
-                    try:
-                        rel_path = entry.relative_to(self.root_dir)
-                    except ValueError:
-                        continue
-                    if not self.scope.should_skip_directory(rel_path):
-                        stack.append(entry)
-                elif entry.is_file():
-                    yield entry
+        if not isinstance(error, FileNotFoundError):
+            self.note_unreadable(Path(error.filename), error)
 
     def find_files(self, suffix: str | None = None) -> list[Path]:
         """Every file under the search path, minus the exclusions.
@@ -705,26 +697,24 @@ class ReferenceChecker:
     def _walk_files(self, suffix: str | None) -> list[Path]:
         files: list[Path] = []
         search_root = self.search_path
+        try:
+            rel_root = search_root.relative_to(self.root_dir)
+        except ValueError:
+            return files
 
         # Handle single file argument
         if search_root.is_file():
             if self.file_type and search_root.suffix != f'.{self.file_type}':
                 return files
-            try:
-                rel_path = search_root.relative_to(self.root_dir)
-            except ValueError:
-                return files
-            if not self.scope.should_skip_file(rel_path):
+            if not self.scope.should_skip_file(rel_root):
                 files.append(search_root)
             return files
 
-        for file_path in self._descend(search_root):
-            try:
-                rel_path = file_path.relative_to(self.root_dir)
-            except ValueError:
-                continue
+        if self.scope.lies_in_an_excluded_directory(rel_root):
+            return files
 
-            if self.scope.should_skip_file(rel_path):
+        for file_path, rel_path in self._descend(search_root):
+            if self.scope.should_skip_walked_file(rel_path):
                 continue
 
             if suffix and file_path.suffix != suffix:

@@ -209,13 +209,24 @@ class ScanScope:
             return True
         return self._by_path.match(f'{rel_path.as_posix()}/') is not None
 
+    def lies_in_an_excluded_directory(self, rel_dir: Path) -> bool:
+        """Whether a directory, or one it sits in, is excluded by name or by rule.
+
+        `should_skip_directory` answers for one directory a descent has just
+        reached, so what starts partway down the tree asks this first. The root
+        itself has no name here, and a scan never excludes it.
+        """
+        if any(part in self.exclude_dirs for part in rel_dir.parts):
+            return True
+        return any(self._excluded_by_a_directory_rule(directory) for directory in (rel_dir, *rel_dir.parents) if directory.name)
+
     def should_skip_file(self, rel_path: Path) -> bool:
         """Whether a file is outside what the scan reads, by its place, its name or its content."""
-        if any(part in self.exclude_dirs for part in rel_path.parts):
-            return True
+        return self.lies_in_an_excluded_directory(rel_path.parent) or self.should_skip_walked_file(rel_path)
 
-        # The last parent is `.`, the root itself, which a scan never excludes.
-        if any(self._excluded_by_a_directory_rule(parent) for parent in rel_path.parents[:-1]):
+    def should_skip_walked_file(self, rel_path: Path) -> bool:
+        """`should_skip_file` for a file whose directories the walk judged as it entered them."""
+        if rel_path.name in self.exclude_dirs:
             return True
 
         if self._matches_exclusion(rel_path):

@@ -753,8 +753,10 @@ class ReferenceChecker:
         scheme's `//`. A URL's path is not a path on disk —
         `docs/claude-code` in docs.anthropic.com/en/docs/claude-code/hooks was
         reported as a moved path — so those hits are dropped rather than
-        yielded. A GitHub URL into a listed repo is read by `GitHubFileUrls`
-        instead.
+        yielded. Characters such as `?`, `=`, `#`, `@` and `%` stop the
+        widening before it reaches the scheme, so a hit after one of them in a
+        URL is yielded as an ordinary path. A GitHub URL into a listed repo is
+        read by `GitHubFileUrls` instead.
         """
         start = 0
         while (index := line.find(pattern, start)) != -1:

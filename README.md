@@ -317,9 +317,12 @@ PASS No stale reference to markdownlint.json — 2 files read, and 1 hit set asi
 ```
 
 The list covers the resolver's guesses, not every occurrence of the string. A
-hit inside a URL is dropped, because a URL names no file whatever the tree
-holds. A file the scan never opened is not listed either. `refcheck config show`
-prints every exclusion in force.
+hit in a URL's path is dropped, because that path names no file on disk. The
+rule is that path characters run unbroken from the hit back to a colon, such as
+the one in `https://`. Characters such as `?`, `=`, `#`, `@` and `%` break the
+run. So `old/path/` in `https://example.com/view?file=old/path/` is read as an
+ordinary path. A file the scan never opened is not listed either.
+`refcheck config show` prints every exclusion in force.
 
 Two spellings of one name are not ordered. `--pattern .markdownlint.json` finds
 nothing on a line spelling it without the dot. `--pattern markdownlint.json`

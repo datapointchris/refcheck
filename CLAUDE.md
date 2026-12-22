@@ -170,9 +170,12 @@ and scan `build/reports/a/b.json`. `fnmatch` over the POSIX path covers
 subtrees. `should_skip_directory` matches a subtree pattern with a trailing
 slash, so `build/**` prunes `build` itself.
 
-The built-in list holds what is true of any repository: logs, changelogs, tool
-caches, backups, coverage output and recorded fixtures. Each records what a
-path was, so a hit in one is history. A directory one repo generates belongs in
+The built-in list holds what is true of any repository: version control and
+dependency directories, tool caches, compiled Python files, Cargo's build
+directory, any directory named `site`, logs, changelogs, backups, coverage
+output and recorded fixtures. A documentation build writes to `site`, and the
+name is skipped at every depth. Most of the list records what a path was, so a
+hit there is history. A directory one repo generates belongs in
 that repo's `.refcheck.toml`, never in the built-ins. `find_repo_config` stops
 at the git root, so a checkout never inherits an enclosing tree's config.
 

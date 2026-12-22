@@ -184,12 +184,15 @@ CHECK_EPILOG = '\n\n'.join(
         ),
         '[b]What counts as what[/b]',
         (
-            'Errors, always checked, exit 1: a source statement or a bash/sh invocation naming a file '
-            'that is not there, any --pattern hit, and any path this run was handed and could not read.'
+            'Errors, always checked, exit 1: a source statement naming a file that is not there, a bash/sh '
+            'invocation of a .sh file that is not there, any --pattern hit, and any path this run was '
+            'handed and could not read.'
         ),
         (
             'Not read, so a clean run says nothing about it: an unquoted source target with no / and no '
-            '.sh, .bash or .zsh suffix, such as source .env, and any source after the first on a line.'
+            '.sh, .bash or .zsh suffix, such as source .env, any source after the first on a line, a '
+            'bash/sh call with an option before the path, such as bash -e x.sh, and a bash/sh path that '
+            'opens on a variable, such as bash "$SCRIPT_DIR/x.sh".'
         ),
         (
             'Warnings, checked by default, exit 0 unless --strict: relative paths that only resolve from '

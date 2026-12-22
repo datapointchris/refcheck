@@ -157,7 +157,10 @@ Errors exit 1:
   when it holds a `/` or ends in `.sh`, `.bash` or `.zsh`, because a bare word
   may be the next word of a sentence. So an unquoted `source .env` is not read,
   and `source ".env"` is. Only the first `source` or `.` on a line is read.
-- A `bash` or `sh` invocation of a `.sh` file that is not there.
+- A `bash` or `sh` invocation of a `.sh` file that is not there, where the path
+  comes straight after `bash` or `sh`. A call with an option first, such as
+  `bash -e x.sh`, is not read. Neither is a path that opens on a variable, such
+  as `bash "$SCRIPT_DIR/x.sh"`.
 - A path the run was handed and could not read: a directory that will not list,
   or a file that will not open.
 
@@ -205,8 +208,8 @@ segments: `home/.local/lib/log.sh` satisfies `~/.local/lib/log.sh`. A CI
 runner's home holds nothing the repo deploys, so this keeps its answer the same
 as a desk that ran the install. A file sharing only the basename does not count.
 
-**A variable is resolved where the script derives it from a directory refcheck
-can name.** Any name counts, in four shapes:
+**A variable in a `source` path is resolved where the script derives it from a
+directory refcheck can name.** Any name counts, in four shapes:
 
 - **The script's own directory.** `cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd`
   walks from it, and so does the same with `$0`.

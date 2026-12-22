@@ -269,7 +269,13 @@ class ReferenceChecker:
 
         A quoted argument is taken as written. A bare one has to look like a
         path, because prose and an echoed sentence put words after "source" too.
+
+        Asked of every shell and markdown line, so a line holding neither
+        command is turned away by substring tests, which cost far less than the
+        search.
         """
+        if 'source' not in line and '. ' not in line and '.\t' not in line:
+            return None
         match = self.SOURCE_COMMAND.search(line)
         if match is None:
             return None

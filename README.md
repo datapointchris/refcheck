@@ -226,7 +226,8 @@ leading directory the repo lacks is read as another project's tree. So
 `source child.sh` in a page explaining `set -e` stays quiet. A placeholder name
 is skipped too: `toolname.sh`, `{tool}-plugins.sh`, `my-script.sh`. A
 documented path under a directory the repo still has is reported, because that
-is the stale reference worth catching. In code, `bash script.sh` is a real
+is the stale reference worth catching. A leading `./` changes nothing there. A
+path that starts with `../` is skipped. In code, `bash script.sh` is a real
 invocation and has to resolve.
 
 **Another machine's paths are not this tree's.** A path under `/tmp/`,

@@ -662,14 +662,18 @@ def test_a_dot_after_a_shell_keyword_still_sources(tmp_path):
 
 
 def test_a_dot_argument_is_judged_by_the_same_tree_rule_as_bash(tmp_path):
-    """`. ./gone.sh` in prose anchors to nothing, exactly as `bash ./gone.sh` does."""
+    """`. ./gone.sh` in prose anchors to nothing, exactly as `bash ./gone.sh` does, and `./lib/` names a directory the repo has."""
     (tmp_path / 'docs').mkdir()
-    (tmp_path / 'docs' / 'guide.md').write_text('# Guide\n\n```bash\nbash ./gone.sh\n. ./gone.sh\nsource ./gone.sh\n```\n')
+    (tmp_path / 'lib').mkdir()
+    (tmp_path / 'docs' / 'guide.md').write_text(
+        '# Guide\n\n```bash\nbash ./gone.sh\n. ./gone.sh\nsource ./gone.sh\nbash ./other/gone.sh\nbash ../lib/gone.sh\n'
+        'bash ./lib/run.sh\n. ./lib/load.sh\n```\n'
+    )
 
     checker = ReferenceChecker(tmp_path)
     checker.run_all_checks()
 
-    assert checker.issues == []
+    assert {issue.target for issue in checker.issues} == {'./lib/run.sh', './lib/load.sh'}
 
 
 def test_prose_borrows_only_a_variable_every_script_sets_to_the_root(tmp_path):

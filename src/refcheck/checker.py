@@ -501,11 +501,12 @@ class ReferenceChecker:
             except ValueError:
                 return True
 
-        head = candidate.split('/', 1)[0]
-        if head in ('', '.', '..', '~'):
+        # `parts` leaves a `./` out, so `./tests/gone.sh` is judged by `tests`.
+        segments = PurePosixPath(candidate).parts
+        if not segments or segments[0] in ('..', '~'):
             return True
 
-        return not (self.root_dir / head).is_dir()
+        return not (self.root_dir / segments[0]).is_dir()
 
     def names_a_placeholder(self, path: str) -> bool:
         """Check if a documented reference is a stand-in, not a path meant to exist.

@@ -41,7 +41,8 @@ Documentation context widens the guards and never skips the line.
 `echo`/`printf` line as documentation. There, a placeholder stem is skipped. A
 path whose leading directory the repo lacks is read as another project's tree
 (`describes_another_tree`). A documented path under a directory the repo still
-has is still reported, because that is the stale reference worth catching.
+has is still reported, because that is the stale reference worth catching. A
+leading `./` changes nothing there. A path that starts with `../` is skipped.
 
 A false-positive fix and a blindness look identical on paths that resolve. A
 test of a new guard pairs the case that goes quiet with the case that must

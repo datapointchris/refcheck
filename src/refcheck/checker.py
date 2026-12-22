@@ -460,8 +460,9 @@ class ReferenceChecker:
             return True
         if not path.startswith('~/'):
             return False
-        deployed = Path(path[2:]).parts
-        return any(tracked.parts[-len(deployed) :] == deployed for tracked in self._suggestions.build_file_index())
+        deployed = Path(path[2:])
+        same_name = self._suggestions.files_named().get(deployed.name, [])
+        return any(tracked.parts[-len(deployed.parts) :] == deployed.parts for tracked in same_name)
 
     def describes_another_tree(self, path: str) -> bool:
         """Check if a documented path belongs to some project other than this one.

@@ -90,8 +90,9 @@ its schema.
   shapes that count depend on whether the line is prose, shell or code
   (`NameShapes.names_it`). Shell is what a file declares by suffix or shebang,
   never the fallback (`kind_of_file`). A markdown file's frontmatter reads as
-  code. A name in running prose is matched only as a possessive with no
-  determiner ahead of it.
+  code. A hyphenated name counts as a whole word on every line, and so does an
+  environment variable with an underscore. Any other tool's name in running
+  prose is matched only as a possessive with no determiner ahead of it.
 
 In markdown, a fence tagged with another language is never read as shell. An
 untagged fence is shell.

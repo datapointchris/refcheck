@@ -352,6 +352,7 @@ a shape that kind of line does not take when it means the word:
 | Any | A path segment | `~/.local/bin/oldtool`, `src/oldtool/main.py`, `oldtool.db`, `oldtool.storage` |
 | Any | Bold, or a table cell, holding only it | `**oldtool**`, `\| oldtool \|` |
 | Any | A possessive with no determiner ahead of it | `oldtool's classifier`, not `the oldtool's` |
+| Any | The whole word, where the name is hyphenated | `across othertool, old-tool and anothertool` |
 | Code or config | An import, or a value that is only it | `import oldtool`, `name: oldtool` |
 | Code or config | A list item | `[othertool, oldtool]`, `-F oldtool,othertool`, `- oldtool` |
 | Code or config | A line opening on it in aligned columns | `oldtool     SQLite · CLI` |
@@ -363,9 +364,10 @@ untagged. Prose is markdown outside its fences, and `.txt`, `.rst`, `.adoc`,
 other line is code or config. That is what keeps a docstring opening on the word
 from reading as a command.
 
-No other shape reaches the name in running prose, as in "across othertool, oldtool
-and anothertool". Nothing on that line tells the tool from the word, so that one is
-left for you to find.
+When the name has no hyphen, no other shape reaches it in running prose, as in
+"across othertool, oldtool and anothertool". Nothing on that line tells the tool
+from the word, so that one is left for you to find. English rarely writes a
+tool's name hyphenated, so `old-tool` counts there, and in a comment too.
 
 Two kinds of hit are correct and reported anyway. The renamed tool's own repo
 names its former name on purpose, in migration code and its history. Where the

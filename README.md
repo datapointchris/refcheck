@@ -2,7 +2,7 @@
 
 refcheck finds what a move, a rename or a deletion left behind. That is a
 `source` or `bash` target that does not resolve, an old path still named after a
-move, and an old tool, subcommand or flag name still in use. It ships as a
+move, and an old tool, subcommand, flag or variable name still in use. It ships as a
 pre-commit hook.
 
 A reference breaks in the file that was not edited. Move `b.sh` and the stale
@@ -126,7 +126,7 @@ Exit codes:
 | What still names the paths I just moved | `check --moves` | the renames and deletions staged in git, then every file |
 | What still names the paths this branch moved | `check --moves-since <base>` | git's renames and deletions since `<base>`, then every file |
 | What still names an old path I type in | `check --pattern` | every file, each hit resolved on disk |
-| Where is a renamed tool, subcommand or flag still named | `check --name` | every file, judged by the shape of the line |
+| Where is a renamed tool, subcommand, flag or environment variable still named | `check --name` | every file, judged by the shape of the line |
 | What did a move or a rename break in other repos | `--registry` beside any of the three | every repo the registry lists |
 | What will a run resolve, and from which layer | `config show` | the user config, the repo config and the built-ins |
 | What did a missing file probably become | `rules learn` | git's rename history |
@@ -283,8 +283,8 @@ is how CI runs the same hook over a pushed branch.
 A range git cannot diff exits 2 rather than reading as no moves. A base commit a
 shallow clone never fetched is the usual case.
 
-A renamed tool, subcommand or flag is not a file git moves, so the hook never
-asks `--name`. Run it by hand when that change lands.
+A renamed tool, subcommand, flag or environment variable is not a file git
+moves, so the hook never asks `--name`. Run it by hand when that change lands.
 
 ## `--pattern` — a hit whose path is on disk is listed, never reported
 
@@ -331,6 +331,7 @@ tool goes to `--name`.
 
 ```bash
 refcheck check --name oldtool --desc "now newtool"   # a renamed or removed tool
+refcheck check --name OLD_NAME                       # a renamed or removed environment variable
 refcheck check --name "tool oldsub"                  # a subcommand, once per subcommand
 refcheck check --name "tool --oldflag"               # a root flag that moved or went away
 refcheck check --name "tool sub --oldflag"           # a subcommand's flag, once per subcommand that carried it
@@ -369,6 +370,12 @@ old name lives on as a subcommand or a key of the tool that absorbed it,
 rather than fixing them. A `[scan] exclude` in that repo's `.refcheck.toml`
 quiets them. Each row prints the line it was found on, so a hit can be judged
 without opening the file.
+
+**An environment variable** counts as a whole word on every line, prose and
+comments included, because English writes no word in capitals joined by an
+underscore. So `$OLD_NAME`, a YAML key and `OLD_NAME=value` in a sentence are all
+reported. A longer variable holding it, `MY_OLD_NAME`, is not. A variable of one
+word, such as `MACHINE`, takes a tool's shapes.
 
 **A subcommand** can also be an English phrase, so its shapes depend on the
 line:

@@ -27,6 +27,11 @@ word, so it is left to a reader. A hyphenated name, `old-tool`, is the exception
 English rarely writes a tool's name hyphenated, so the whole word counts on every
 line, a comment's prose included.
 
+An environment variable, `OLD_NAME`, is a second exception, because English writes
+no word in capitals joined by an underscore. The whole word counts on every line, so
+a reader's `$OLD_NAME`, a YAML key and `OLD_NAME=value` in prose are all found. A
+longer variable holding it, `MY_OLD_NAME`, is another name.
+
 A subcommand may join segments with `:`, the way a task runner or a package
 manager namespaces its scripts (`task feed:pull`). A longer name opening on it,
 `task feed:pull:all`, is a different subcommand, and so is `task feed:pull` to
@@ -67,6 +72,9 @@ FLAG_WORD = re.compile(r'--?\w[\w-]*')
 # A hyphen between two word characters, which marks a name prose rarely writes.
 HYPHENATED = re.compile(r'\w-\w')
 
+# Capitals joined by an underscore, which only an identifier takes.
+ENVIRONMENT_VARIABLE = re.compile(r'[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+')
+
 # What stands ahead of a possessive that means the English noun.
 DETERMINERS = ('the', 'a', 'an', 'this', 'that', 'each', 'every', 'one', 'my', 'our', 'your', 'his', 'her', 'its', 'their')
 
@@ -94,6 +102,8 @@ class NameShapes:
         words = name.split()
         if len(words) > 1:
             return cls.of_command(words)
+        if ENVIRONMENT_VARIABLE.fullmatch(name):
+            return cls.of_environment_variable(name)
         return cls.of_word(name, directory=True)
 
     @classmethod
@@ -103,6 +113,11 @@ class NameShapes:
         A filename ends a path and never leads one, so `ci.yml/` is not it.
         """
         return cls.of_word(filename, directory=False)
+
+    @classmethod
+    def of_environment_variable(cls, name: str) -> 'NameShapes':
+        whole = re.compile(rf'(?<!\w){re.escape(name)}(?!\w)')
+        return cls(anywhere=whole, in_code=whole, in_shell=whole, first_word=name)
 
     @classmethod
     def of_word(cls, name: str, directory: bool) -> 'NameShapes':

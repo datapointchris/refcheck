@@ -114,6 +114,25 @@ class TestAHyphenatedName:
         assert not HYPHENATED.names_it('my-old-tool-two streams failures', LineKind.PROSE)
 
 
+ENVIRONMENT_VARIABLE = NameShapes.of('OLD_NAME')
+
+
+class TestAnEnvironmentVariable:
+    @pytest.mark.parametrize(
+        ('line', 'kind'),
+        [
+            ('With OLD_NAME=true it serves with no login.', LineKind.PROSE),
+            ('  OLD_NAME: "true"', LineKind.ANOTHER_LANGUAGE),
+            ('echo "$OLD_NAME"', LineKind.SHELL),
+        ],
+    )
+    def test_counts_on_every_line(self, line, kind):
+        assert ENVIRONMENT_VARIABLE.names_it(line, kind)
+
+    def test_a_longer_variable_holding_it_stays_silent(self):
+        assert not ENVIRONMENT_VARIABLE.names_it('MY_OLD_NAME=1 OLD_NAME_TWO=2', LineKind.SHELL)
+
+
 COMMAND = NameShapes.of('tool oldsub')
 
 

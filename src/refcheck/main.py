@@ -57,11 +57,11 @@ HELP = (
     '\n\n'
     'Moved, renamed or deleted a file: run [b]refcheck check --moves[/b] before committing, and '
     '[b]refcheck check --moves-since origin/main[/b] over a branch. Renamed or removed a tool, a '
-    'subcommand or a flag: run [b]refcheck check --name[/b] with the old name once the change lands, '
+    'subcommand, a flag or an environment variable: run [b]refcheck check --name[/b] with the old name once the change lands, '
     'since git records no such move for --moves to read.'
     '\n\n'
     '--pattern looks for a path and matches inside longer words, which is right for a moved file; '
-    '--name looks for a tool, a subcommand or a flag only where it stands as a name, which is right '
+    '--name looks for a tool, a subcommand, a flag or a variable only where it stands as a name, which is right '
     'for a rename.'
 )
 
@@ -75,7 +75,7 @@ FLAG_MAP_HEADING = 'Which flag answers which change'
 CHECK_SUMMARY = (
     'Validate every file reference in the tree. Give it a directory to narrow the search, --pattern '
     'to ask the one question a move leaves behind — what still points at the old path? — or --name to '
-    'ask what a rename or a removal leaves behind: where is a tool, a subcommand or a flag that is gone '
+    'ask what a rename or a removal leaves behind: where is a tool, a subcommand, a flag or a variable that is gone '
     'still named?'
 )
 
@@ -162,11 +162,12 @@ CHECK_EPILOG = '\n\n'.join(
             'where a filename the change took out of use is still cited, once neither this tree nor any '
             'listed repo holds a file of that name.\n'
             'Renamed or removed a tool: --name oldtool.\n'
+            'Renamed or removed an environment variable: --name OLD_NAME.\n'
             'Renamed, moved or removed a subcommand: --name "tool oldsub", once per subcommand.\n'
             'Moved a flag under a subcommand, renamed or removed it: --name "tool --oldflag", or '
             '--name "tool sub --oldflag" for a subcommand\'s flag, once per flag.\n'
             'Add --registry once per registry to ask every repo and store, not just this one. A tool, '
-            'a subcommand or a flag is not a file git moves, so a pre-commit hook never asks --name for you: '
+            'a subcommand, a flag or a variable is not a file git moves, so a pre-commit hook never asks --name for you: '
             'run it when the change lands.'
         ),
         '[b]Excluding a repo of its own generated output[/b]',
@@ -333,7 +334,7 @@ def check(
             '--pattern',
             help=(
                 "An old path to hunt for, e.g. 'old/path/'. It matches inside longer words, "
-                'so a renamed tool, subcommand or flag goes to --name. With --registry, another '
+                'so a renamed tool, subcommand, flag or variable goes to --name. With --registry, another '
                 'repo reports a hit only where it names a gone path inside a listed repo, so text '
                 'that names no path is never reported there.'
             ),
@@ -361,8 +362,9 @@ def check(
         typer.Option(
             '--name',
             help=(
-                "A tool's old name, or a tool and its old subcommand or flag, reported wherever it is "
-                "still named, e.g. 'oldtool', 'tool oldsub' or 'tool --oldflag'. One per run."
+                "A tool's or an environment variable's old name, or a tool and its old subcommand or "
+                "flag, reported wherever it is still named, e.g. 'oldtool', 'OLD_NAME', 'tool oldsub' "
+                "or 'tool --oldflag'. One per run."
             ),
             rich_help_panel='Pattern search',
         ),

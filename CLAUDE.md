@@ -2,7 +2,7 @@
 
 refcheck finds what a move, a rename or a deletion left behind. That covers a
 `source` or `bash` target that does not resolve, an old path still named
-after a move, and an old tool, subcommand or flag name. It ships as a
+after a move, and an old tool, subcommand, flag or variable name. It ships as a
 pre-commit hook. With `--moves`, the hook reads the staged renames and
 deletions out of git and asks what still names each old path.
 

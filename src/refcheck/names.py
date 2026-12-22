@@ -90,12 +90,12 @@ class LineKind(Enum):
 
 @dataclass(frozen=True)
 class NameShapes:
-    """The compiled shapes for one name, one pattern per kind of line."""
+    """The compiled shapes for one name, one pattern per kind of line, and the words every shape of it holds."""
 
     anywhere: re.Pattern
     in_code: re.Pattern
     in_shell: re.Pattern
-    first_word: str
+    words: tuple[str, ...]
 
     @classmethod
     def of(cls, name: str) -> 'NameShapes':
@@ -117,7 +117,7 @@ class NameShapes:
     @classmethod
     def of_environment_variable(cls, name: str) -> 'NameShapes':
         whole = re.compile(rf'(?<!\w){re.escape(name)}(?!\w)')
-        return cls(anywhere=whole, in_code=whole, in_shell=whole, first_word=name)
+        return cls(anywhere=whole, in_code=whole, in_shell=whole, words=(name,))
 
     @classmethod
     def of_word(cls, name: str, directory: bool) -> 'NameShapes':
@@ -156,7 +156,7 @@ class NameShapes:
             re.VERBOSE,
         )
         in_shell = re.compile(alone)
-        return cls(anywhere=anywhere, in_code=in_code, in_shell=in_shell, first_word=name)
+        return cls(anywhere=anywhere, in_code=in_code, in_shell=in_shell, words=(name,))
 
     @classmethod
     def of_command(cls, words: list[str]) -> 'NameShapes':
@@ -211,11 +211,21 @@ class NameShapes:
             re.VERBOSE,
         )
         in_code = re.compile(rf'(?<![\w.$-]){tool}["\']?{tail}|{flow_list}')
-        return cls(anywhere=anywhere, in_code=in_code, in_shell=re.compile(r'(?!)'), first_word=words[0])
+        return cls(anywhere=anywhere, in_code=in_code, in_shell=re.compile(r'(?!)'), words=tuple(words))
+
+    def could_be_on(self, line: str) -> bool:
+        """Whether the line holds every word of the name, which each shape needs.
+
+        A shape for a subcommand's flag looks for the flag from every mention of
+        the subcommand to the end of its command, so on a long line without the
+        flag the search costs mentions times length. This reads the line at most
+        once for each word.
+        """
+        return all(word in line for word in self.words)
 
     def names_it(self, line: str, kind: LineKind) -> bool:
         """Whether this line refers to the thing the name named."""
-        if self.first_word not in line:
+        if not self.could_be_on(line):
             return False
         if self.anywhere.search(line):
             return True

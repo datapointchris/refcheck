@@ -1178,7 +1178,7 @@ class ReferenceChecker:
                 continue
 
             for line_num, line, kind in self.classified_lines(file_path, lines):
-                present = [(shape, name, description) for shape, name, description in shapes if shape.first_word in line]
+                present = [(shape, name, description) for shape, name, description in shapes if shape.could_be_on(line)]
                 if not present:
                     continue
                 asked = unjudged(line)

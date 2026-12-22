@@ -188,6 +188,10 @@ CHECK_EPILOG = '\n\n'.join(
             'that is not there, any --pattern hit, and any path this run was handed and could not read.'
         ),
         (
+            'Not read, so a clean run says nothing about it: an unquoted source target with no / and no '
+            '.sh, .bash or .zsh suffix, such as source .env, and any source after the first on a line.'
+        ),
+        (
             'Warnings, checked by default, exit 0 unless --strict: relative paths that only resolve from '
             'one directory, and directory variables built by ../ traversal.'
         ),

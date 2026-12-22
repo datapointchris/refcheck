@@ -153,7 +153,10 @@ looks like one.
 
 Errors exit 1:
 
-- A `source` or `.` target that is not there, quoted or not.
+- A `source` or `.` target that is not there. An unquoted target is read only
+  when it holds a `/` or ends in `.sh`, `.bash` or `.zsh`, because a bare word
+  may be the next word of a sentence. So an unquoted `source .env` is not read,
+  and `source ".env"` is. Only the first `source` or `.` on a line is read.
 - A `bash` or `sh` invocation of a `.sh` file that is not there.
 - A path the run was handed and could not read: a directory that will not list,
   or a file that will not open.

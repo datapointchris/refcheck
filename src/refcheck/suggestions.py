@@ -1,5 +1,6 @@
 """File similarity and suggestion finding."""
 
+from collections import Counter
 from collections.abc import Callable
 from difflib import get_close_matches
 from pathlib import Path
@@ -10,6 +11,9 @@ from .scan_scope import ScanScope
 class FileSuggestions:
     """Find similar files for missing references."""
 
+    # The difflib ratio, from 0 to 1, at which one filename may be a rename of another.
+    SIMILARITY_CUTOFF = 0.8
+
     def __init__(self, scope: ScanScope, list_files: Callable[[], list[Path]] | None = None):
         """`list_files` gives the repo-relative files a scan of the whole tree already found, so they are not walked and judged again."""
         self.root_dir = scope.root_dir
@@ -17,6 +21,8 @@ class FileSuggestions:
         self._list_files = list_files or self._walk
         self._file_index: list[Path] | None = None
         self._by_name: dict[str, list[Path]] | None = None
+        self._characters: dict[str, int] | None = None
+        self._bit_positions: dict[tuple[str, int], int] = {}
 
     def build_file_index(self) -> list[Path]:
         """Build index of all files in repo for suggestion matching."""
@@ -35,6 +41,33 @@ class FileSuggestions:
             for file_path in self.build_file_index():
                 self._by_name.setdefault(file_path.name, []).append(file_path)
         return self._by_name
+
+    def _close_names(self, basename: str) -> list[str]:
+        """The names in the index most similar to this one, best first.
+
+        `get_close_matches` drops a name sharing too few characters to reach the
+        cutoff, but counts them again for every pair. Holding each name's
+        characters as bits turns that count into one `&`, so only the names it
+        would have kept are handed to it, and the matches are the same.
+        """
+        if self._characters is None:
+            self._characters = {name: self._character_bits(name) for name in self.files_named()}
+        wanted = self._character_bits(basename)
+        could_match = [
+            name
+            for name, characters in self._characters.items()
+            if 2 * (wanted & characters).bit_count() / (len(basename) + len(name)) >= self.SIMILARITY_CUTOFF
+        ]
+        return get_close_matches(basename, could_match, cutoff=self.SIMILARITY_CUTOFF)
+
+    def _character_bits(self, name: str) -> int:
+        """A name as a set of bits, one for each character and another for each repeat of it."""
+        repeats: Counter[str] = Counter()
+        bits = 0
+        for character in name:
+            repeats[character] += 1
+            bits |= 1 << self._bit_positions.setdefault((character, repeats[character]), len(self._bit_positions))
+        return bits
 
     def _walk(self) -> list[Path]:
         """Every file under the root the scope reads, repo-relative. An excluded directory is never entered."""
@@ -105,8 +138,7 @@ class FileSuggestions:
         # 3. Fuzzy match using difflib (only if few suggestions so far).
         # Over distinct names, so three files sharing one name take one slot.
         if len(suggestions) < 3:
-            matches = get_close_matches(basename, list(by_name), cutoff=0.8)
-            for m in matches:
+            for m in self._close_names(basename):
                 if m != basename and m not in variants:
                     add_suggestion(str(by_name[m][0]), 'similar name')
 

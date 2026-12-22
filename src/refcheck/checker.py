@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field
+from itertools import groupby
 from pathlib import Path
 from pathlib import PurePosixPath
 
@@ -83,15 +84,17 @@ def _trie_source(node: dict[str, dict]) -> str:
     return '(?:' + '|'.join(branches) + ')' + ('?' if ends_here else '')
 
 
-def block_around(lines: Sequence[str], index: int) -> Sequence[str]:
-    """The lines around one, out to the nearest blank line on each side: a paragraph, a list or a record."""
-    start = index
-    while start > 0 and lines[start - 1].strip():
-        start -= 1
-    end = index + 1
-    while end < len(lines) and lines[end].strip():
-        end += 1
-    return lines[start:end]
+def lines_in_blocks_matching(wanted: re.Pattern[str], lines: Sequence[str]) -> set[int]:
+    """The index of every line whose block holds a match.
+
+    A block runs between blank lines: a paragraph, a list or a record.
+    """
+    found: set[int] = set()
+    for has_text, block in groupby(enumerate(lines), key=lambda numbered: bool(numbered[1].strip())):
+        numbered_lines = list(block)
+        if has_text and any(wanted.search(line) for _, line in numbered_lines):
+            found.update(index for index, _ in numbered_lines)
+    return found
 
 
 class ReferenceChecker:
@@ -247,6 +250,7 @@ class ReferenceChecker:
         self._similar: dict[str, list[str]] = {}
         self._repo_roots: dict[Path, Path] = {}
         self._assignments: dict[Path, dict[str, str]] = {}
+        self._beside_the_name: tuple[Sequence[str], str, set[int]] | None = None
         self._rules: dict | None = None
         self._rules_path: Path | None = None
         self.rules_unreadable: str | None = None
@@ -1054,8 +1058,19 @@ class ReferenceChecker:
             return False
         if (moved_in.checkout / token).exists():
             return False
-        names_the_repo = re.compile(rf'(?<![\w.-]){re.escape(moved_in.name)}(?![\w-])')
-        return any(names_the_repo.search(line) for line in block_around(lines, index))
+        return index in self._lines_beside_the_repos_name(lines, moved_in.name)
+
+    def _lines_beside_the_repos_name(self, lines: Sequence[str], repo_name: str) -> set[int]:
+        """The index of every line in a block naming the repo, worked out once for the file being scanned.
+
+        A generated listing can be one block holding a hit on every line, so
+        reading the block again for each hit costs the square of its length.
+        Only the file in hand is remembered, known by the list its lines sit in.
+        """
+        if self._beside_the_name is None or self._beside_the_name[0] is not lines or self._beside_the_name[1] != repo_name:
+            names_the_repo = re.compile(rf'(?<![\w.-]){re.escape(repo_name)}(?![\w-])')
+            self._beside_the_name = (lines, repo_name, lines_in_blocks_matching(names_the_repo, lines))
+        return self._beside_the_name[2]
 
     def check_pattern(self, pattern: str, description: str | None = None):
         """Check for old path pattern references."""

@@ -57,6 +57,25 @@ class MovedIn:
     checkout: Path
 
 
+@dataclass(frozen=True)
+class ListedRepos:
+    """Every repo a registry lists, as the checks that reach into another repo read it.
+
+    `homes` answers which repo holds a resolved path and `paths` where a named
+    repo sits. Neither is the other's inverse: a registry may declare one repo
+    at a symlink and another at the directory it points to, so the physical key
+    is not a name and the name is not a physical key. `file_urls` reads a
+    GitHub URL as the listed repo and path it names. `moved_in` is the repo the
+    paths moved in, and `source_is_listed` whether the registry lists it.
+    """
+
+    homes: dict[Path, str]
+    paths: dict[str, Path]
+    file_urls: GitHubFileUrls
+    moved_in: MovedIn | None = None
+    source_is_listed: bool = True
+
+
 def any_of(literals: Iterable[str]) -> re.Pattern[str]:
     """One pattern whose search finds any of these strings, built as a trie of their characters.
 
@@ -939,11 +958,8 @@ class ReferenceChecker:
         pattern: str,
         lines: Sequence[str],
         index: int,
-        repo_homes: dict[Path, str],
-        repo_paths: dict[str, Path],
+        listed: ListedRepos,
         from_file: Path | None = None,
-        moved_in: MovedIn | None = None,
-        file_urls: GitHubFileUrls | None = None,
     ) -> str | None:
         """The repo a hit on this line names a missing file in, if it names one.
 
@@ -952,7 +968,7 @@ class ReferenceChecker:
         - a location on this machine: an absolute path, `~`, or a variable
           holding one
         - `<repo-name>/path`, as prose names another repo's file
-        - a GitHub URL on the repo's default branch, which `file_urls` reads
+        - a GitHub URL on the repo's default branch, which `listed.file_urls` reads
         - the moved path itself, relative to its repo, as a manifest spells it
           beside a `repo:` key
 
@@ -975,6 +991,7 @@ class ReferenceChecker:
         reports a file that is on disk, and comparing an unwalked path places a
         real file outside every repo that holds it.
         """
+        moved_in = listed.moved_in
         for token, begins_the_token in self._path_tokens_around(pattern, lines[index]):
             if not token:
                 continue
@@ -987,37 +1004,40 @@ class ReferenceChecker:
             if target is None:
                 if self._is_this_repos_own(token, from_file):
                     continue
-                target = self._in_a_named_repo(token, repo_paths)
+                target = self._in_a_named_repo(token, listed.paths)
             if target is None:
                 continue
 
-            owner = self._gone_from(target, repo_homes, moved_in)
+            owner = self._gone_from(target, listed)
             if owner:
                 return owner
 
-        if file_urls is not None:
-            for named in file_urls.named_on(lines[index]):
-                if pattern in named.path:
-                    owner = self._gone_from(named.home / named.path, repo_homes, moved_in)
-                    if owner:
-                        return owner
+        return self._github_url_gone_from(pattern, lines[index], listed)
 
+    def _github_url_gone_from(self, pattern: str, line: str, listed: ListedRepos) -> str | None:
+        """The listed repo a GitHub URL holding the hit names a missing file in, if one does."""
+        for named in listed.file_urls.named_on(line):
+            if pattern in named.path:
+                owner = self._gone_from(named.home / named.path, listed)
+                if owner:
+                    return owner
         return None
 
-    def _gone_from(self, target: Path, repo_homes: dict[Path, str], moved_in: MovedIn | None) -> str | None:
+    def _gone_from(self, target: Path, listed: ListedRepos) -> str | None:
         """The listed repo holding this path, where the path is not there."""
         physical = Path(os.path.realpath(target))
-        home = self._home_holding(physical, repo_homes)
+        home = self._home_holding(physical, listed.homes)
         if home is None:
             return None
 
         # The change's own checkout says what is gone from the repo it
         # moved in, since the main checkout others name may predate it.
+        moved_in = listed.moved_in
         if moved_in is not None and home == moved_in.home:
             still_there = (moved_in.checkout / physical.relative_to(home)).exists()
         else:
             still_there = target.exists()
-        return None if still_there else repo_homes[home]
+        return None if still_there else listed.homes[home]
 
     def _home_holding(self, physical: Path, repo_homes: dict[Path, str]) -> Path | None:
         """The listed repo holding a physical path, never the one being scanned.
@@ -1081,7 +1101,7 @@ class ReferenceChecker:
         """Check for old path pattern references."""
         self.check_patterns({pattern: description or f'Old pattern: {pattern}'})
 
-    def check_patterns(self, patterns: dict[str, str], replacements: dict[str, str] | None = None):
+    def check_patterns(self, patterns: dict[str, str], replacements: dict[str, str] | None = None, listed: ListedRepos | None = None):
         """Check for several old paths in one walk of the tree.
 
         A commit that moves a directory stages a rename per file in it, and
@@ -1097,6 +1117,10 @@ class ReferenceChecker:
         so listing it would be noise on every rename. Everything else the
         resolver drops is a guess about what a file being on disk means, and a
         guess the caller never sees is the one that reads as a clean sweep.
+
+        `listed` is the registry a `--registry` run names. With it, a GitHub
+        URL into a listed repo is asked as the move sweep asks one, because the
+        resolver drops every hit inside a URL.
         """
         replacements = replacements or {}
 
@@ -1105,6 +1129,8 @@ class ReferenceChecker:
             hits = self._resolved_hits(pattern, line, from_file)
             if hits is None:
                 return Verdict(message=f'Found: {pattern}')
+            if listed is not None and (owner := self._github_url_gone_from(pattern, line, listed)):
+                return Verdict(message=f'Gone from {owner}: {pattern}')
 
             replacement = replacements.get(pattern)
             if replacement and all(self._names_the_new_path(pattern, token, replacement) for token, _ in hits):
@@ -1223,14 +1249,7 @@ class ReferenceChecker:
         text = line.strip()
         return text if len(text) <= cls.EVIDENCE_WIDTH else f'{text[: cls.EVIDENCE_WIDTH - 1]}…'
 
-    def check_patterns_across_repos(
-        self,
-        patterns: dict[str, str],
-        repo_homes: dict[Path, str],
-        repo_paths: dict[str, Path],
-        moved_in: MovedIn | None = None,
-        file_urls: GitHubFileUrls | None = None,
-    ):
+    def check_patterns_across_repos(self, patterns: dict[str, str], listed: ListedRepos):
         """Check this tree for paths that moved in one of the other repos.
 
         The renaming repo cannot see its consumers. Run with this repo as the
@@ -1242,19 +1261,14 @@ class ReferenceChecker:
         the repo that did the moving, any surviving mention of the old name is
         suspect, because its own files are the ones that moved. In another repo
         the same string is usually that repo's own business, so only a path
-        reaching into a listed repo counts.
-
-        `repo_homes` answers which repo holds a resolved path and `repo_paths`
-        answers where a named repo sits. Both are needed and neither is the
-        other's inverse: a registry may declare one repo at a symlink and
-        another at the directory it points to, so the physical key is not a name
-        and the name is not a physical key. `moved_in` is the repo the patterns
-        moved in, which `MovedIn` describes. `file_urls` reads a GitHub URL as
-        the listed repo and path it names.
+        reaching into a listed repo counts. git wrote these patterns, bare
+        filenames among them, so nobody chose them narrow enough to report
+        every mention. A pattern typed by hand goes to `check_patterns`
+        instead, in every repo.
         """
 
         def stale(pattern: str, lines: Sequence[str], index: int, from_file: Path) -> Verdict:
-            owner = self._reaches_a_gone_path_in(pattern, lines, index, repo_homes, repo_paths, from_file, moved_in, file_urls)
+            owner = self._reaches_a_gone_path_in(pattern, lines, index, listed, from_file)
             return Verdict(message=f'Gone from {owner}: {pattern}' if owner else None)
 
         self._scan_for_patterns(patterns, stale)

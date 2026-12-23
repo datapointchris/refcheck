@@ -74,12 +74,20 @@ its schema.
   URL's path. After a `?`, `=`, `#`, `@` or `%` in a URL, a hit is judged as an
   ordinary path (`_path_tokens_around`). The rename record `--moves` carries
   decides only which set-aside hits are listed, never what is reported.
-- **`--registry`** reports a hit only when the path it names sits inside a
-  listed repo and is not there (`_reaches_a_gone_path_in`). That rule is what
-  makes a bare basename safe to sweep. The repo the paths moved in is always a
-  listed repo, under its directory's name where the registry omits it. Whether
-  its path is gone is asked of the change's checkout (`MovedIn`), because a
-  linked worktree's main checkout still holds what the change moved. A
+- **`--pattern` with `--registry`** asks every other listed repo what it asks
+  this tree (`patterns_across_repos`). Each repo runs `check_patterns` with the
+  registry's `ListedRepos`, and so does this tree. The resolver drops every hit
+  inside a URL, so `ListedRepos` is what reads a GitHub URL into another listed
+  repo. The sweep skips what the local run read, and that tree's copy in a
+  worktree's main checkout (`read_here`). The `--name` sweep skips the same.
+- **`--moves` with `--registry`** reports a hit in another repo only when the
+  path it names sits inside a listed repo and is not there
+  (`_reaches_a_gone_path_in`). git chose those paths, bare basenames among
+  them, and this rule is what makes a bare basename safe to sweep. The repo
+  the paths moved in is always a listed repo, under its directory's name where
+  the registry omits it. Whether its path is gone is asked of the change's
+  checkout (`MovedIn`), because a linked worktree's main checkout still holds
+  what the change moved. A
   relative token spelling a moved path counts only where its block names that
   repo (`_names_a_moved_path`). A GitHub URL reaches the listed repo whose
   entry's `owner` and `name` match its own, and counts only where its ref is

@@ -339,6 +339,16 @@ finds both. Sweep for the shortest form the rename left behind.
 `--pattern` matches inside longer words, which is right for a path. A renamed
 tool goes to `--name`.
 
+With `--registry`, every other listed repo is asked what this tree is asked. In
+that repo, refcheck reports each hit whose whole token does not resolve. It sets
+aside each token that resolves, and lists it with its absolute path. Bare
+strings count too. After a rename, `--pattern loadPins` finds each call that
+still names the old function in another repo. refcheck reads a GitHub URL into
+another listed repo the way a move sweep does, in every tree. The sweep leaves out what
+the local run read, as `--name`'s does. Loose patterns report widely:
+`versions.json` reports every mention that does not resolve, in every repo. So
+sweep for the narrowest form that the rename left behind.
+
 ## `--name` — a name counts only in a shape the English word never takes
 
 ```bash
@@ -425,18 +435,22 @@ nothing a shape can match. That one is left for you to find.
 
 With `--registry`, the sweep leaves out the tree the local run read, so nothing
 in it is printed twice. A run narrowed to one directory still sweeps the rest of
-its repo when the registry lists that repo.
+its repo when the registry lists that repo. Run from a linked worktree, the
+sweep also leaves out the same tree in the repository's main checkout. Until the
+change lands, that checkout still holds each line the worktree fixed.
 
-## `--registry` — a reference into another repo is judged by the filesystem, not the string
+## `--registry` — every listed repo is asked the question that this tree is asked
 
 ```bash
 refcheck check --moves-since origin/main --registry repos.json            # what the branch's moves broke elsewhere
+refcheck check --pattern loadPins --registry repos.json                   # every listed repo still holding the string
 refcheck check --name oldtool --registry repos.json --registry dirs.json  # every listed repo still naming it
 ```
 
 A rename is answerable in the repo that made it and unanswerable everywhere
 else. `--registry` closes that gap. It asks the same question of every repo a
-registry lists, driven by the renames git already recorded.
+registry lists. `--moves` takes its paths from the renames that git already
+recorded. `--pattern` and `--name` take the string that you typed.
 
 The registry is named at the call site. refcheck never goes looking for one,
 because one machine's registry lists a different set of repos from another's.
@@ -460,15 +474,18 @@ the first file gives it. An unset `$XDG_DATA_HOME`, `$XDG_CONFIG_HOME`,
 `$XDG_STATE_HOME` or `$XDG_CACHE_HOME` in a path takes the base-directory spec's
 default rather than staying literal text.
 
-**A hit is reported only when the path it names sits inside a listed repo and is
-not there.** A reference from one repo into another either spells a location or
-names the repo. Code spells it: an absolute path, a `~`, or a variable holding
-one. Prose names it as `<repo-name>/path/inside-it`, because a document does not
-know where that repo is checked out. Both forms resolve to a directory, so the
-answer is the filesystem's, not the string's. That makes a pattern as loose as a
-bare `versions.json` safe to sweep. Across many repos, nearly every hit on a
-bare basename is noise. This rule reports none of those, and reports the
-reference that broke.
+**After a move, a hit in another repo is reported only when the path it names
+sits inside a listed repo and is not there.** A reference from one repo into
+another either spells a location or names the repo. Code spells it: an absolute
+path, a `~`, or a variable holding one. Prose names it as
+`<repo-name>/path/inside-it`, because a document does not know where that repo
+is checked out. Both forms resolve to a directory, so the answer is the
+filesystem's, not the string's. git names a move's paths, bare basenames among
+them, and nobody narrows them. This rule is what makes a bare `versions.json`
+safe to sweep. Across many repos, nearly every hit on a bare basename is noise.
+The rule reports none of those, and reports the reference that broke. A
+`--pattern` is judged in every repo as in this one, because a person chose how
+narrow it is.
 
 A GitHub URL names the repo too, by its owner and name.
 `https://github.com/<owner>/<repo>/blob/<ref>/<path>` reaches `<path>` inside
@@ -507,7 +524,7 @@ symlinks and `..` walked out. Flatten before asking the kernel and a file on
 disk is reported gone. Compare an unwalked path and a real file lands outside
 the repo holding it.
 
-| What the line holds | Swept |
+| What the line holds | Swept after a move |
 | --- | --- |
 | `versions_file: ~/…/store/versions.json`, gone from a listed repo | reported |
 | ``The reader is `store/versions.json` ``, naming a listed repo | reported |

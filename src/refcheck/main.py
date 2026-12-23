@@ -376,9 +376,8 @@ def check(
             '--pattern',
             help=(
                 "An old path to hunt for, e.g. 'old/path/'. It matches inside longer words, "
-                'so a renamed tool, subcommand, flag or variable goes to --name. With --registry, another '
-                'repo reports a hit only where it names a gone path inside a listed repo, so text '
-                'that names no path is never reported there.'
+                'so a renamed tool, subcommand, flag or variable goes to --name. With --registry, every '
+                'other listed repo is asked what this tree is asked.'
             ),
             rich_help_panel='Pattern search',
         ),
@@ -543,6 +542,7 @@ def check(
     )
 
     listed = load_registries(registry) if registry else None
+    source_main = main_checkout_of(repo_root) if listed and repo_root is not None else None
     # With --registry and no path, the current directory is one more tree to
     # ask only when it is a repository. Run from a home directory, it would
     # walk every file under it before asking any listed repo.
@@ -554,9 +554,11 @@ def check(
     unmatchable: list[str] = []
 
     if question is Question.PATTERN:
-        if walks_here:
-            checker.check_pattern(searched_for, desc)
         sweep_patterns = {searched_for: desc or f'Old pattern: {searched_for}'}
+        if walks_here:
+            # The sweep skips this tree, so its GitHub URLs into listed repos are asked here.
+            listed_repos = sweep_module.listed_repos(listed, repo_root or root_dir, source_main) if listed else None
+            checker.check_patterns(sweep_patterns, listed=listed_repos)
     elif question is Question.NAME:
         sweep_patterns = {searched_for: desc or ''}
         if walks_here:
@@ -588,8 +590,6 @@ def check(
 
     swept = None
     if listed:
-        source_main = main_checkout_of(repo_root) if repo_root is not None and question is not Question.NAME else None
-
         # A filename the change took out of use is cited alone as often as by
         # path. It is asked only once neither this tree nor any listed repo
         # holds a file of that name, because until then the citation names
@@ -680,7 +680,7 @@ def check(
             )
 
         if swept is not None:
-            print_sweep(swept, sweep_patterns, by_name=question is Question.NAME, filenames=gone_filenames)
+            print_sweep(swept, sweep_patterns, question=question.value, filenames=gone_filenames)
             if filenames_still_held:
                 print_plain(
                     f'Not asked as old filenames, because this tree or a listed repo still holds one: {", ".join(filenames_still_held)}'
@@ -917,6 +917,20 @@ def sweep_other_repos(
             file_type=file_type,
             test_mode=test_mode,
             flag_excludes=flag_excludes,
+            already_scanned=scanned_here,
+            source_root=source_root,
+            source_main=source_main,
+        )
+    elif question is Question.PATTERN:
+        swept = sweep_module.patterns_across_repos(
+            listed,
+            patterns,
+            skip_docs=skip_docs,
+            file_type=file_type,
+            test_mode=test_mode,
+            flag_excludes=flag_excludes,
+            source_root=source_root,
+            source_main=source_main,
             already_scanned=scanned_here,
         )
     else:

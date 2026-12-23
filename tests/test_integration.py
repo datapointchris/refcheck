@@ -1435,6 +1435,41 @@ class TestSweepAcrossRepos:
         assert document['exit_code'] == 1
         assert swept_hits(document) == {('consumer', 'config.yml', 1)}
 
+    def test_judges_a_typed_pattern_in_another_repo_as_in_this_one(self, tmp_path, temp_git_repo):
+        """A bare string another repo still holds is reported, and a token that resolves there is set aside."""
+        consumer = tmp_path / 'consumer'
+        (consumer / 'tools').mkdir(parents=True)
+        (consumer / 'tools' / 'oldthing.sh').write_text('#!/bin/sh\n')
+        (consumer / 'main.go').write_text('func run() { oldthing.Run() }\n')
+        (consumer / 'README.md').write_text('Run tools/oldthing.sh first.\n')
+        registry = self.registry_at(tmp_path / 'reg.json', temp_git_repo, consumer)
+
+        document = checked_document('--pattern', 'oldthing', '--registry', str(registry), cwd=temp_git_repo)
+
+        assert document['exit_code'] == 1
+        assert swept_hits(document) == {('consumer', 'main.go', 1)}
+        assert [(row['repo'], row['file'], row['token']) for row in document['sweep']['set_aside']] == [
+            ('consumer', 'README.md', 'tools/oldthing.sh')
+        ]
+
+    @pytest.mark.parametrize('flag', ['--pattern', '--name'])
+    def test_a_sweep_from_a_worktree_leaves_its_main_checkout_alone(self, tmp_path, temp_git_repo, flag):
+        """The main checkout still holds the line the worktree fixed, until the change lands."""
+        (temp_git_repo / 'run.sh').write_text('#!/bin/sh\noldthing check\n')
+        subprocess.run(['git', 'add', 'run.sh'], cwd=temp_git_repo, capture_output=True, check=True)
+        subprocess.run(['git', 'commit', '-m', 'add run'], cwd=temp_git_repo, capture_output=True, check=True)
+        worktree = tmp_path / 'worktree'
+        subprocess.run(['git', 'worktree', 'add', str(worktree)], cwd=temp_git_repo, capture_output=True, check=True)
+        (worktree / 'run.sh').write_text('#!/bin/sh\nnewthing check\n')
+        consumer = tmp_path / 'consumer'
+        consumer.mkdir()
+        (consumer / 'run.sh').write_text('#!/bin/sh\noldthing check\n')
+        registry = self.registry_at(tmp_path / 'reg.json', temp_git_repo, consumer)
+
+        document = checked_document(flag, 'oldthing', '--registry', str(registry), cwd=worktree)
+
+        assert swept_hits(document) == {('consumer', 'run.sh', 2)}
+
     def test_refuses_a_registry_with_nothing_to_sweep_for(self, tmp_path, temp_git_repo):
         """A sweep with no moved path asks every listed repo nothing and exits clean."""
         registry = self.registry_at(tmp_path / 'reg.json', temp_git_repo)

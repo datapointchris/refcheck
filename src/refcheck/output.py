@@ -7,6 +7,7 @@ import sys
 import textwrap
 from dataclasses import dataclass
 from dataclasses import field
+from dataclasses import replace
 from enum import Enum
 from itertools import chain
 from pathlib import Path
@@ -289,7 +290,7 @@ def print_unreadable(unreadable: list[Unreadable]) -> None:
 def print_sweep(
     sweep: 'SweepResult',
     patterns: dict[str, str],
-    by_name: bool = False,
+    question: str = 'moves',
     filenames: dict[str, str] | None = None,
 ) -> None:
     """Print a cross-repo sweep, grouped by the repo each finding sits in.
@@ -304,9 +305,10 @@ def print_sweep(
     does not hold is drift of its own, and a sweep reporting fewer clean repos
     than the registry lists is the false clean this tool exists to avoid.
 
-    `by_name` says the sweep looked for old names rather than moved paths, and
-    `filenames` that it also looked for old filenames cited alone. Both change
-    only what the count line says was looked for.
+    `question` is the one the run asked, `name`, `pattern` or `moves`, and
+    `filenames` holds the old filenames a move sweep also looked for, each
+    cited alone. Both change only what the count line says was looked for.
+    A pattern sweep's set-aside hits follow its findings, with absolute paths.
     """
     try:
         print_plain()
@@ -317,10 +319,13 @@ def print_sweep(
         skipped = f' (skipped {len(sweep.retired)} retired)' if sweep.retired else ''
 
         repos = count(sweep.scanned, 'repo')
-        if by_name:
-            looked_for = ', '.join(patterns)
+        looked_for = ', '.join(patterns)
+        if question == 'name':
             clean_claim = f'No other repo names {looked_for}'
             asked = f'old name {looked_for}'
+        elif question == 'pattern':
+            clean_claim = f'No other repo holds a stale reference to {looked_for}'
+            asked = f'pattern {looked_for}'
         elif filenames:
             clean_claim = 'No repo names a path that moved or an old filename'
             asked = f'{count(len(patterns), "moved path")}, old filename {", ".join(filenames)}'
@@ -336,7 +341,9 @@ def print_sweep(
             stale = f'Found {count(len(sweep.issues), "stale reference")} in {len(sweep.with_issues)} of {repos}{skipped}'
             print_plain(marked(FAIL, stale))
         elif not sweep.unreached:
-            clean = f'{clean_claim} — {repos}, {asked}{skipped}'
+            set_aside = sum(len(result.set_aside) for result in sweep.results)
+            held = f', and {count(set_aside, "hit")} set aside' if set_aside else ''
+            clean = f'{clean_claim} — {repos}, {asked}{skipped}{held}'
             print_plain(marked(PASS, clean))
         else:
             partial = f'{repos} swept, {asked}{skipped} — but the sweep could not read everything it was given'
@@ -352,6 +359,16 @@ def print_sweep(
                 print_plain(f'    {issue.message}')
                 if issue.suggestion:
                     print_suggestion(issue.suggestion)
+            print_plain()
+
+        if sweep.with_set_aside:
+            print_set_aside(
+                [
+                    replace(entry, file=result.repo.path / entry.file, target=result.repo.path / entry.target)
+                    for result in sweep.with_set_aside
+                    for entry in result.set_aside
+                ]
+            )
             print_plain()
 
         print_unreached(sweep)

@@ -79,11 +79,11 @@
       "description": "What the repos --registry lists still name. Null without --registry.",
       "type": ["object", "null"],
       "additionalProperties": false,
-      "required": ["repos_scanned", "files_scanned", "source_root", "source_is_listed", "retired", "absent", "unusable", "issues", "unreadable", "old_filenames"],
+      "required": ["repos_scanned", "files_scanned", "source_root", "source_is_listed", "retired", "absent", "unusable", "issues", "unreadable", "set_aside", "old_filenames"],
       "properties": {
         "repos_scanned": {"type": "integer", "minimum": 0},
         "files_scanned": {"description": "How many files the sweep set out to read, across every repo.", "type": "integer", "minimum": 0},
-        "source_root": {"description": "The checkout the paths moved in, for a sweep after moved paths. Null for a sweep after a name.", "type": ["string", "null"]},
+        "source_root": {"description": "The checkout the run started in, for a sweep after a pattern or moved paths. Null for a sweep after a name.", "type": ["string", "null"]},
         "source_is_listed": {"description": "Whether the registry lists the main checkout of source_root's repository. Where it does not, a hit into that repository is credited under its directory's name.", "type": "boolean"},
         "retired": {"description": "Repos the registry marks retired, which the sweep skips on purpose.", "type": "array", "items": {"$ref": "#/definitions/repo"}},
         "absent": {"description": "Repos the registry lists and this machine does not hold. Any one fails the run.", "type": "array", "items": {"$ref": "#/definitions/repo"}},
@@ -119,6 +119,24 @@
               "repo": {"type": "string"},
               "path": {"type": "string"},
               "reason": {"type": "string"}
+            }
+          }
+        },
+        "set_aside": {
+          "description": "Hits on a --pattern in the listed repos whose whole path resolved on disk, so none was reported. Empty for a sweep after a name or moved paths.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["repo", "repo_path", "file", "line", "pattern", "token", "target"],
+            "properties": {
+              "repo": {"description": "The repo's name in the registry.", "type": "string"},
+              "repo_path": {"description": "Where this machine holds the repo. file, and target when relative, are relative to it.", "type": "string"},
+              "file": {"type": "string"},
+              "line": {"type": "integer", "minimum": 1},
+              "pattern": {"description": "The old path the line matched.", "type": "string"},
+              "token": {"description": "The whole path around the match.", "type": "string"},
+              "target": {"description": "Where the token resolved.", "type": "string"}
             }
           }
         },

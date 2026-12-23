@@ -97,12 +97,13 @@ def tree_record(
             }
             for warning in warnings
         ],
-        'set_aside': [
-            {'file': str(entry.file), 'line': entry.line_num, 'pattern': entry.pattern, 'token': entry.token, 'target': str(entry.target)}
-            for entry in set_aside
-        ],
+        'set_aside': [set_aside_row(entry) for entry in set_aside],
         'unreadable': [{'path': str(entry.path), 'reason': entry.reason} for entry in unreadable],
     }
+
+
+def set_aside_row(entry: SetAside) -> dict[str, Any]:
+    return {'file': str(entry.file), 'line': entry.line_num, 'pattern': entry.pattern, 'token': entry.token, 'target': str(entry.target)}
 
 
 def sweep_record(
@@ -128,6 +129,11 @@ def sweep_record(
             {'repo': result.repo.name, 'path': str(entry.path), 'reason': entry.reason}
             for result in sweep.with_unreadable
             for entry in result.unreadable
+        ],
+        'set_aside': [
+            {'repo': result.repo.name, 'repo_path': str(result.repo.path), **set_aside_row(entry)}
+            for result in sweep.with_set_aside
+            for entry in result.set_aside
         ],
         'old_filenames': {
             'asked': [{'filename': filename, 'description': became} for filename, became in filenames_asked.items()],

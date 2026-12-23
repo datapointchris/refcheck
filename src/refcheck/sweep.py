@@ -1,4 +1,4 @@
-"""The move sweep, run across every repo on the machine rather than one.
+"""Each --registry sweep, run across every repo on the machine rather than one.
 
 A rename is answerable in the repo that made it and unanswerable everywhere
 else, which is the whole gap. `--moves` asks what still points at the old name
@@ -18,12 +18,14 @@ from dataclasses import field
 from itertools import chain
 from pathlib import Path
 
+from .checker import ListedRepos
 from .checker import MovedIn
 from .checker import ReferenceChecker
 from .config import ConfigError
 from .config import load_config
 from .github_urls import GitHubFileUrls
 from .output import Issue
+from .output import SetAside
 from .output import Unreadable
 from .registry import Registry
 from .registry import Repo
@@ -38,6 +40,7 @@ class RepoResult:
     issues: list[Issue] = field(default_factory=list)
     unreadable: list[Unreadable] = field(default_factory=list)
     files_scanned: int = 0
+    set_aside: list[SetAside] = field(default_factory=list)
 
 
 @dataclass
@@ -79,6 +82,10 @@ class SweepResult:
     @property
     def with_unreadable(self) -> list[RepoResult]:
         return [result for result in self.results if result.unreadable]
+
+    @property
+    def with_set_aside(self) -> list[RepoResult]:
+        return [result for result in self.results if result.set_aside]
 
     @property
     def unreached(self) -> bool:
@@ -182,37 +189,9 @@ def across_repos(
         return sweep
 
     live = partition(registry, sweep)
-
-    # Which repos are walked and which can own a gone path are different
-    # questions, and only the first one is about where a fix would land. A live
-    # repo holding a path into a retired one still holds a path that does not
-    # resolve, and the edit that fixes it is in the live repo. So the map is
-    # every listed repo on disk; only the walk list drops the retired.
-    #
-    # Absent repos stay out of both. Without that, every reference into a repo
-    # this machine does not hold becomes a hit, because nothing there exists.
-    # Keyed by the physical path, since that is the form a token is compared
-    # against. A repo reached through a symlink is then credited to the repo
-    # that holds the file rather than to nothing.
-    homes = homes_by_path(registry)
-    paths = homes_by_name(registry)
-    file_urls = GitHubFileUrls(homes_by_owner_and_name(registry))
-    moved_in = None
-    if source_root is not None:
-        checkout = Path(os.path.realpath(source_root))
-        main = Path(os.path.realpath(source_main)) if source_main is not None else checkout
-        sweep.source_is_listed = main in homes
-        if not sweep.source_is_listed:
-            homes[main] = main.name
-            paths.setdefault(main.name, main)
-        moved_in = MovedIn(name=homes[main], home=main, checkout=checkout)
-
-    scanned_trees = []
-    if already_scanned is not None:
-        scanned = Path(os.path.realpath(already_scanned))
-        scanned_trees.append(scanned)
-        if moved_in is not None and moved_in.home != moved_in.checkout and scanned.is_relative_to(moved_in.checkout):
-            scanned_trees.append(moved_in.home / scanned.relative_to(moved_in.checkout))
+    listed = listed_repos(registry, source_root, source_main)
+    sweep.source_is_listed = listed.source_is_listed
+    scanned_trees = read_here(already_scanned, source_root, source_main)
 
     for repo in live:
         try:
@@ -220,7 +199,7 @@ def across_repos(
         except ConfigError as error:
             sweep.results.append(unread_config(repo, error))
             continue
-        checker.check_patterns_across_repos(patterns, homes, paths, moved_in, file_urls)
+        checker.check_patterns_across_repos(patterns, listed)
         if filenames:
             before = len(checker.issues)
             checker.check_filenames(filenames)
@@ -228,6 +207,128 @@ def across_repos(
             checker.issues[before:] = [issue for issue in checker.issues[before:] if not inside(home / issue.file, scanned_trees)]
         sweep.results.append(
             RepoResult(repo=repo, issues=checker.issues, unreadable=checker.unreadable, files_scanned=len(checker.files_scanned))
+        )
+
+    return sweep
+
+
+def listed_repos(registry: Registry, source_root: Path | None = None, source_main: Path | None = None) -> ListedRepos:
+    """Every listed repo on disk, by physical path, by name and by GitHub URL, with the repo the paths moved in.
+
+    Which repos are walked and which can own a gone path are different
+    questions, and only the first one is about where a fix would land. A live
+    repo holding a path into a retired one still holds a path that does not
+    resolve, and the edit that fixes it is in the live repo. So the maps hold
+    every listed repo on disk, and only the walk list drops the retired.
+
+    Absent repos stay out of the maps. Without that, every reference into a
+    repo missing from this machine becomes a hit, because nothing there
+    exists.
+
+    `source_root` is the checkout holding the change, and `source_main` is the
+    main checkout of its repository. Unlisted, that repo is added under its
+    directory's name, since a hit naming a path that left it is stale whether
+    or not the registry lists it.
+    """
+    homes = homes_by_path(registry)
+    paths = homes_by_name(registry)
+    file_urls = GitHubFileUrls(homes_by_owner_and_name(registry))
+    if source_root is None:
+        return ListedRepos(homes=homes, paths=paths, file_urls=file_urls)
+
+    checkout = Path(os.path.realpath(source_root))
+    main = Path(os.path.realpath(source_main)) if source_main is not None else checkout
+    source_is_listed = main in homes
+    if not source_is_listed:
+        homes[main] = main.name
+        paths.setdefault(main.name, main)
+    moved_in = MovedIn(name=homes[main], home=main, checkout=checkout)
+    return ListedRepos(homes=homes, paths=paths, file_urls=file_urls, moved_in=moved_in, source_is_listed=source_is_listed)
+
+
+def read_here(already_scanned: Path | None, source_root: Path | None, source_main: Path | None) -> list[Path]:
+    """The tree the local run read, and the same tree in the main checkout of its repository.
+
+    When a linked worktree fixes a line, its main checkout still holds the old
+    one until the change lands. Read again there, the old line is reported as
+    stale, though the change already repaired it.
+    """
+    if already_scanned is None:
+        return []
+    scanned = Path(os.path.realpath(already_scanned))
+    trees = [scanned]
+    if source_root is not None and source_main is not None:
+        checkout = Path(os.path.realpath(source_root))
+        main = Path(os.path.realpath(source_main))
+        if main != checkout and scanned.is_relative_to(checkout):
+            trees.append(main / scanned.relative_to(checkout))
+    return trees
+
+
+def left_out_of(home: Path, trees: Sequence[Path]) -> list[str] | None:
+    """The exclusions that keep a sweep of `home` off what the local run read, or None when it read all of it.
+
+    A run narrowed inside a repo leaves the rest of it unread. The sweep reads
+    the rest, because skipping the repo would tick over files that went
+    unread.
+    """
+    skip: list[str] = []
+    for tree in trees:
+        if tree == home:
+            return None
+        if tree.is_relative_to(home):
+            inside = tree.relative_to(home).as_posix()
+            skip += [inside, f'{inside}/**']
+    return skip
+
+
+def patterns_across_repos(
+    registry: Registry,
+    patterns: dict[str, str],
+    skip_docs: bool = False,
+    file_type: str | None = None,
+    test_mode: bool = False,
+    flag_excludes: Sequence[str] = (),
+    source_root: Path | None = None,
+    source_main: Path | None = None,
+    already_scanned: Path | None = None,
+) -> SweepResult:
+    """Ask every listed repo what `--pattern` asked the tree the local run read.
+
+    A person types the pattern and chooses how narrow it is, so every repo
+    judges it as the local run does. A hit is reported unless its whole token
+    resolves on disk, and a token that resolves is set aside and listed. The
+    move sweep's rule, a path into a listed repo that is gone, never reports a
+    bare string. After a rename, the bare string is the thing being swept for.
+    """
+    sweep = SweepResult(unusable=list(registry.unusable), source_root=source_root)
+
+    if not patterns:
+        return sweep
+
+    live = partition(registry, sweep)
+    listed = listed_repos(registry, source_root, source_main)
+    sweep.source_is_listed = listed.source_is_listed
+    trees = read_here(already_scanned, source_root, source_main)
+
+    for repo in live:
+        skip = left_out_of(Path(os.path.realpath(repo.path)), trees)
+        if skip is None:
+            continue
+        try:
+            checker = checker_for(repo, skip_docs, file_type, test_mode, [*flag_excludes, *skip])
+        except ConfigError as error:
+            sweep.results.append(unread_config(repo, error))
+            continue
+        checker.check_patterns(patterns, listed=listed)
+        sweep.results.append(
+            RepoResult(
+                repo=repo,
+                issues=checker.issues,
+                unreadable=checker.unreadable,
+                files_scanned=len(checker.files_scanned),
+                set_aside=checker.set_aside,
+            )
         )
 
     return sweep
@@ -263,31 +364,29 @@ def names_across_repos(
     test_mode: bool = False,
     flag_excludes: Sequence[str] = (),
     already_scanned: Path | None = None,
+    source_root: Path | None = None,
+    source_main: Path | None = None,
 ) -> SweepResult:
     """Ask every listed repo where it still names a tool that was renamed.
 
     Nothing is credited to an owner, because a name is stale wherever it stands.
 
     `already_scanned` is the tree the local run read, and the sweep reads none of
-    it again, which would print every finding twice. It reads everything else,
-    including the rest of a repo the local run was narrowed inside: a narrowed
-    run that skipped its whole starting repo here would tick over files nobody
-    read.
+    it again, which would print every finding twice. Nor does it read the same
+    tree in the main checkout of a worktree's repository, which `read_here`
+    explains. `left_out_of` says what it reads of a repo the local run was
+    narrowed inside.
     """
     sweep = SweepResult(unusable=list(registry.unusable))
 
     if not names:
         return sweep
 
-    scanned = Path(os.path.realpath(already_scanned)) if already_scanned is not None else None
+    trees = read_here(already_scanned, source_root, source_main)
     for repo in partition(registry, sweep):
-        home = Path(os.path.realpath(repo.path))
-        skip: list[str] = []
-        if scanned is not None and scanned.is_relative_to(home):
-            if scanned == home:
-                continue
-            inside = scanned.relative_to(home).as_posix()
-            skip = [inside, f'{inside}/**']
+        skip = left_out_of(Path(os.path.realpath(repo.path)), trees)
+        if skip is None:
+            continue
         try:
             checker = checker_for(repo, skip_docs, file_type, test_mode, [*flag_excludes, *skip])
         except ConfigError as error:

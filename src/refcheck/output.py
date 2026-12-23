@@ -1,6 +1,7 @@
 """Output formatting and result printing."""
 
 import json
+import re
 import shutil
 import sys
 import textwrap
@@ -10,6 +11,7 @@ from enum import Enum
 from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING
+from typing import TextIO
 
 if TYPE_CHECKING:
     from .resolved_config import Resolved
@@ -29,6 +31,29 @@ WARN = 'WARN'
 HINT = 'HINT'
 
 
+# An OSC sequence up to its BEL or ST, a CSI sequence to its final byte, any
+# other ESC sequence, then each C0 or C1 byte but newline and tab.
+CONTROL_SEQUENCE = re.compile(
+    r'\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b[ -/]*[0-~]|[\x00-\x08\x0b-\x1f\x7f-\x9f]'
+)
+
+
+def strip_control_sequences(text: str) -> str:
+    """The text with nothing left in it that a terminal would act on."""
+    return CONTROL_SEQUENCE.sub('', text)
+
+
+def print_plain(text: object = '', file: TextIO | None = None) -> None:
+    """Print a report line or a message with its control sequences stripped.
+
+    A report quotes text that refcheck did not write: a line of a scanned file,
+    a file's name, a config key, git's own error. A sequence in one could set
+    the clipboard, retitle the window, or hide the finding beside it. Findings
+    keep the text as it was read, and only the printing strips it.
+    """
+    print(strip_control_sequences(str(text)), file=file)
+
+
 def marked(marker: str, text: str) -> str:
     """A result line under its verdict word, continuations hanging beneath it.
 
@@ -44,7 +69,7 @@ def marked(marker: str, text: str) -> str:
 def print_suggestion(suggestion: str) -> None:
     """A suggestion under its finding, any line after the first hanging beneath its text."""
     for line in marked('→', suggestion).split('\n'):
-        print(f'    {line}')
+        print_plain(f'    {line}')
 
 
 class CheckType(Enum):
@@ -147,11 +172,11 @@ def print_results(
         # report that reads complete while carrying one of the three.
         if not issues and not warnings:
             if set_aside:
-                print(f'\n{marked(PASS, f"{clean}, and {count(len(set_aside), 'hit')} set aside")}\n')
+                print_plain(f'\n{marked(PASS, f"{clean}, and {count(len(set_aside), 'hit')} set aside")}\n')
                 print_set_aside(set_aside)
-                print()
+                print_plain()
             elif not unreadable:
-                print(f'\n{marked(PASS, clean)}\n')
+                print_plain(f'\n{marked(PASS, clean)}\n')
             if unreadable:
                 print_unreadable(unreadable)
             return
@@ -162,65 +187,65 @@ def print_results(
 
         if error_count > 0 and warning_count > 0:
             both = f'Found {count(error_count, "error")} and {count(warning_count, "warning")}{search_info}'
-            print(f'\n{marked(FAIL, both)}\n')
+            print_plain(f'\n{marked(FAIL, both)}\n')
         elif error_count > 0:
-            print(f'\n{marked(FAIL, f"Found {count(error_count, 'error')}{search_info}")}\n')
+            print_plain(f'\n{marked(FAIL, f"Found {count(error_count, 'error')}{search_info}")}\n')
         else:
-            print(f'\n{marked(WARN, f"Found {count(warning_count, 'warning')}{search_info}")}\n')
+            print_plain(f'\n{marked(WARN, f"Found {count(warning_count, 'warning')}{search_info}")}\n')
 
         # Print errors
         if issues:
-            print('Errors:')
-            print('─' * 60)
+            print_plain('Errors:')
+            print_plain('─' * 60)
 
             issues_by_type: dict[CheckType, list[Issue]] = {}
             for issue in issues:
                 issues_by_type.setdefault(issue.check_type, []).append(issue)
 
             for check_type, type_issues in sorted(issues_by_type.items(), key=lambda x: x[0].value):
-                print(f'\n{check_type.value.replace("_", " ").title()} ({len(type_issues)}):')
-                print('─' * 60)
+                print_plain(f'\n{check_type.value.replace("_", " ").title()} ({len(type_issues)}):')
+                print_plain('─' * 60)
                 for issue in type_issues:
-                    print(f'  {issue.file}:{issue.line_num}')
-                    print(f'    {issue.message}')
+                    print_plain(f'  {issue.file}:{issue.line_num}')
+                    print_plain(f'    {issue.message}')
                     if issue.similar_files:
-                        print('    → Possible matches:')
+                        print_plain('    → Possible matches:')
                         for similar in issue.similar_files:
-                            print(f'        {similar}')
+                            print_plain(f'        {similar}')
                     if issue.suggestion:
                         print_suggestion(issue.suggestion)
 
         # Print warnings
         if warnings:
             if issues:
-                print()  # Extra space between errors and warnings
+                print_plain()  # Extra space between errors and warnings
 
-            print('Warnings:')
-            print('─' * 60)
+            print_plain('Warnings:')
+            print_plain('─' * 60)
 
             warnings_by_type: dict[CheckType, list[Warning]] = {}
             for warning in warnings:
                 warnings_by_type.setdefault(warning.check_type, []).append(warning)
 
             for check_type, type_warnings in sorted(warnings_by_type.items(), key=lambda x: x[0].value):
-                print(f'\n{check_type.value.replace("_", " ").title()} ({len(type_warnings)}):')
-                print('─' * 60)
+                print_plain(f'\n{check_type.value.replace("_", " ").title()} ({len(type_warnings)}):')
+                print_plain('─' * 60)
                 for warning in type_warnings:
-                    print(f'  {warning.file}:{warning.line_num}')
-                    print(f'    {warning.message}')
+                    print_plain(f'  {warning.file}:{warning.line_num}')
+                    print_plain(f'    {warning.message}')
                     if warning.suggestion:
                         print_suggestion(warning.suggestion)
 
         if set_aside:
-            print()
+            print_plain()
             print_set_aside(set_aside)
 
         if unreadable:
-            print()
+            print_plain()
             print_unreadable(unreadable)
 
         print_rules_hint(issues, rules_path)
-        print()
+        print_plain()
     except BrokenPipeError:
         sys.stderr.close()
 
@@ -237,12 +262,12 @@ def print_set_aside(set_aside: list[SetAside]) -> None:
     became tests the hits against that and prints none of this, so a list here
     means refcheck had nothing to compare against.
     """
-    print(f'{count(len(set_aside), "hit")} matched the text and resolved to a path on disk, so none was reported:')
-    print('─' * 60)
+    print_plain(f'{count(len(set_aside), "hit")} matched the text and resolved to a path on disk, so none was reported:')
+    print_plain('─' * 60)
     for entry in set_aside:
-        print(f'  {entry.file}:{entry.line_num}')
-        print(f'    Found: {entry.pattern}, inside {entry.token}')
-        print(f'    → resolves to {entry.target}')
+        print_plain(f'  {entry.file}:{entry.line_num}')
+        print_plain(f'    Found: {entry.pattern}, inside {entry.token}')
+        print_plain(f'    → resolves to {entry.target}')
 
 
 def print_unreadable(unreadable: list[Unreadable]) -> None:
@@ -253,12 +278,12 @@ def print_unreadable(unreadable: list[Unreadable]) -> None:
     reach is what keeps the tick honest for the files it did read.
     """
     unread = f'{count(len(unreadable), "path")} could not be read, so this scan covered less than the tree'
-    print(f'\n{marked(FAIL, unread)}\n')
-    print('Unreadable:')
-    print('─' * 60)
+    print_plain(f'\n{marked(FAIL, unread)}\n')
+    print_plain('Unreadable:')
+    print_plain('─' * 60)
     for entry in unreadable:
-        print(f'  {entry.path}')
-        print(f'    {entry.reason}')
+        print_plain(f'  {entry.path}')
+        print_plain(f'    {entry.reason}')
 
 
 def print_sweep(
@@ -284,9 +309,9 @@ def print_sweep(
     only what the count line says was looked for.
     """
     try:
-        print()
+        print_plain()
         if not patterns:
-            print(f'{marked(PASS, "Nothing moved, so no repo was swept")}\n')
+            print_plain(f'{marked(PASS, "Nothing moved, so no repo was swept")}\n')
             return
 
         skipped = f' (skipped {len(sweep.retired)} retired)' if sweep.retired else ''
@@ -309,25 +334,25 @@ def print_sweep(
         # clean in one line.
         if sweep.issues:
             stale = f'Found {count(len(sweep.issues), "stale reference")} in {len(sweep.with_issues)} of {repos}{skipped}'
-            print(marked(FAIL, stale))
+            print_plain(marked(FAIL, stale))
         elif not sweep.unreached:
             clean = f'{clean_claim} — {repos}, {asked}{skipped}'
-            print(marked(PASS, clean))
+            print_plain(marked(PASS, clean))
         else:
             partial = f'{repos} swept, {asked}{skipped} — but the sweep could not read everything it was given'
-            print(marked(FAIL, partial))
+            print_plain(marked(FAIL, partial))
 
-        print()
+        print_plain()
 
         for result in sweep.with_issues:
-            print(f'{result.repo.name}  ({result.repo.path})')
-            print('─' * 60)
+            print_plain(f'{result.repo.name}  ({result.repo.path})')
+            print_plain('─' * 60)
             for issue in result.issues:
-                print(f'  {result.repo.path / issue.file}:{issue.line_num}')
-                print(f'    {issue.message}')
+                print_plain(f'  {result.repo.path / issue.file}:{issue.line_num}')
+                print_plain(f'    {issue.message}')
                 if issue.suggestion:
                     print_suggestion(issue.suggestion)
-            print()
+            print_plain()
 
         print_unreached(sweep)
     except BrokenPipeError:
@@ -354,17 +379,17 @@ def print_unreached(sweep: 'SweepResult') -> None:
     total = len(sweep.absent) + len(sweep.unusable) + len(unreadable)
 
     unreached = f'{count(total, "path")} the sweep was asked to read and could not, so this run covered less than it claims'
-    print(marked(FAIL, unreached))
-    print('─' * 60)
+    print_plain(marked(FAIL, unreached))
+    print_plain('─' * 60)
     for description in sweep.unusable:
-        print(f'  {description}')
+        print_plain(f'  {description}')
     for repo in sweep.absent:
-        print(f'  {repo.name}  ({repo.path})')
-        print('    No directory here, though the registry says this machine holds it')
+        print_plain(f'  {repo.name}  ({repo.path})')
+        print_plain('    No directory here, though the registry says this machine holds it')
     for entry in unreadable:
-        print(f'  {entry.path}')
-        print(f'    {entry.reason}')
-    print()
+        print_plain(f'  {entry.path}')
+        print_plain(f'    {entry.reason}')
+    print_plain()
 
 
 def print_document(record: dict) -> None:
@@ -374,18 +399,18 @@ def print_document(record: dict) -> None:
 
 def print_rules(path: Path, rules: dict) -> None:
     """Print where a rules file is, what it was learned from, and every mapping in it."""
-    print(path)
+    print_plain(path)
     metadata = rules.get('_metadata', {})
     if metadata:
-        print(
+        print_plain(
             f'Learned {metadata.get("generated")} from {count(metadata.get("commits_analyzed", 0), "commit")} '
             f'over {metadata.get("time_window")} of history'
         )
     for heading, key in (('Directory mappings', 'directory_mappings'), ('File mappings', 'file_mappings')):
         mappings = rules.get(key, {})
-        print(f'\n{heading} ({len(mappings)}):')
+        print_plain(f'\n{heading} ({len(mappings)}):')
         for old, new in mappings.items():
-            print(f'  {old} → {new}')
+            print_plain(f'  {old} → {new}')
 
 
 def print_resolved(rows: 'list[Resolved]') -> None:
@@ -398,16 +423,16 @@ def print_resolved(rows: 'list[Resolved]') -> None:
     width = max(len(row.key) for row in rows)
     for row in rows:
         if isinstance(row.value, list):
-            print(f'{row.key:<{width}}  {count(len(row.value), "pattern")}')
+            print_plain(f'{row.key:<{width}}  {count(len(row.value), "pattern")}')
             for item in row.value:
-                print(f'{"":<{width}}    {item}')
+                print_plain(f'{"":<{width}}    {item}')
         else:
-            print(f'{row.key:<{width}}  {row.value if row.value is not None else "none"}')
+            print_plain(f'{row.key:<{width}}  {row.value if row.value is not None else "none"}')
         # A note can hold the command to run next, so its wrapped lines hang
         # under the text after `from` rather than falling to the margin.
         indent = ' ' * (width + 4)
         source = f'from {row.layer}' + (f': {row.note}' if row.note else '')
-        print(
+        print_plain(
             textwrap.fill(
                 source,
                 width=shutil.get_terminal_size().columns,
@@ -447,4 +472,4 @@ def print_rules_hint(issues: list[Issue], rules_path: Path | None) -> None:
         f'{count(len(unsuggested), "broken reference")} came up with no suggestion.\n'
         "'refcheck rules learn' reads git's rename history to suggest where each went."
     )
-    print(f'\n{marked(HINT, hint)}', file=sys.stderr)
+    print_plain(f'\n{marked(HINT, hint)}', file=sys.stderr)

@@ -31,6 +31,7 @@ from .output import PASS
 from .output import count
 from .output import marked
 from .output import print_document
+from .output import print_plain
 from .output import print_resolved
 from .output import print_results
 from .output import print_rules
@@ -445,7 +446,7 @@ def check(
     # is the tool certifying a tree it never opened, which is worse than any
     # finding it could have reported.
     if path is not None and not search_path.exists():
-        print(f'refcheck: {search_path} is not there, so a scan of it would call every reference in it valid.', file=sys.stderr)
+        print_plain(f'refcheck: {search_path} is not there, so a scan of it would call every reference in it valid.', file=sys.stderr)
         raise typer.Exit(2)
 
     try:
@@ -464,7 +465,7 @@ def check(
     # would print a tick the caller reads as covering both.
     for flag, given, each_run in (('--pattern', patterns, 'path'), ('--name', names, 'name')):
         if given and len(given) > 1:
-            print(
+            print_plain(
                 f'refcheck: {flag} was given {len(given)} times, and a run hunts for one {each_run}, so run check once per {each_run}.',
                 file=sys.stderr,
             )
@@ -478,7 +479,7 @@ def check(
     # one: validating another repo's references is that repo's own run. Saying
     # so beats parsing into a walk of every listed repo that asks them nothing.
     if registry and not asked:
-        print(
+        print_plain(
             'refcheck: --registry sweeps other repos for what a move or a rename left behind, '
             'so it needs --moves, --moves-since, --pattern or --name to say what.',
             file=sys.stderr,
@@ -488,13 +489,15 @@ def check(
     # Each of these is its own question, and a run answers one. Taking two would
     # answer the first and print a tick the caller reads as covering both.
     if len(asked) > 1:
-        print(f'refcheck: {" and ".join(each.flag for each in asked)} each ask a different question, so pass one per run.', file=sys.stderr)
+        print_plain(
+            f'refcheck: {" and ".join(each.flag for each in asked)} each ask a different question, so pass one per run.', file=sys.stderr
+        )
         raise typer.Exit(2)
     question = asked[0] if asked else Question.REFERENCES
 
     if desc is not None and not question.searches_text:
         from_git = ' --moves reads what each path became from git.' if question is Question.MOVES else ''
-        print(f'refcheck: --desc labels the hits of --pattern or --name, so it needs one of them.{from_git}', file=sys.stderr)
+        print_plain(f'refcheck: --desc labels the hits of --pattern or --name, so it needs one of them.{from_git}', file=sys.stderr)
         raise typer.Exit(2)
 
     # A slash makes it a path, which --pattern resolves and --name would only
@@ -503,7 +506,7 @@ def check(
         first, *rest = name.split() or ['']
         if not NAME_WORD.fullmatch(first) or not all(SUBCOMMAND_WORD.fullmatch(word) or FLAG_WORD.fullmatch(word) for word in rest):
             path_hint = ' For a path, use --pattern.' if '/' in name else ''
-            print(
+            print_plain(
                 "refcheck: --name takes a tool's name, then optionally its subcommand or one of its flags: "
                 "'oldtool', 'tool oldsub' or 'tool --oldflag'. A name is letters, digits, '.', '_' or '-', "
                 "a subcommand may also join such names with ':', as in 'task feed:pull', "
@@ -521,7 +524,7 @@ def check(
     repo_root = repository.root(root_dir)
     if question is Question.MOVES and repo_root is None:
         flag = '--moves-since' if moves_since else '--moves'
-        print(
+        print_plain(
             f'refcheck: {flag} reads the change from git, and {root_dir} is in no git repository. '
             'Run it inside the repository the change is in.',
             file=sys.stderr,
@@ -571,7 +574,7 @@ def check(
                     else moves_module.in_pre_commit_change(repo_root, include_bare_names=True)
                 )
             except moves_module.UnreadableChange as error:
-                print(f'refcheck: git could not read the change, so no move in it was checked.\n{error}', file=sys.stderr)
+                print_plain(f'refcheck: git could not read the change, so no move in it was checked.\n{error}', file=sys.stderr)
                 raise typer.Exit(2) from error
             # git recorded what each path became, so a hit that resolves can be
             # tested against it rather than taken for a repair on the strength
@@ -624,7 +627,7 @@ def check(
     ]
     if not files_scanned and (narrowing or path is not None):
         searched_text = question.searches_text or any(not move.is_bare for move in found)
-        print(nothing_left_to_scan(narrowing, search_path if walks_here else None, bool(swept), searched_text), file=sys.stderr)
+        print_plain(nothing_left_to_scan(narrowing, search_path if walks_here else None, bool(swept), searched_text), file=sys.stderr)
         raise typer.Exit(2)
 
     # A path the run was handed and could not read fails it, the same as a
@@ -633,7 +636,7 @@ def check(
     failed = bool(checker.issues or (swept and swept.issues) or unreached or (checker.strict and checker.warnings))
 
     if checker.rules_unreadable:
-        print(
+        print_plain(
             f"refcheck: {checker.rules_unreadable}, so no learned rule fed a suggestion. 'refcheck rules learn' writes it again.",
             file=sys.stderr,
         )
@@ -679,11 +682,13 @@ def check(
         if swept is not None:
             print_sweep(swept, sweep_patterns, by_name=question is Question.NAME, filenames=gone_filenames)
             if filenames_still_held:
-                print(f'Not asked as old filenames, because this tree or a listed repo still holds one: {", ".join(filenames_still_held)}')
+                print_plain(
+                    f'Not asked as old filenames, because this tree or a listed repo still holds one: {", ".join(filenames_still_held)}'
+                )
             if unmatchable:
-                print(f'Not asked as old filenames, because no shape can match them: {", ".join(unmatchable)}')
+                print_plain(f'Not asked as old filenames, because no shape can match them: {", ".join(unmatchable)}')
             if filenames_still_held or unmatchable:
-                print()
+                print_plain()
 
     if streams_are_a_terminal():
         # 257ms → 205ms on `refcheck check` writing to a pipe, 2026-12-23
@@ -717,7 +722,7 @@ def config_show(
     try:
         rows = resolved_config(start)
     except ConfigError as error:
-        print(f'refcheck: {error}', file=sys.stderr)
+        print_plain(f'refcheck: {error}', file=sys.stderr)
         raise typer.Exit(2) from error
     if as_json:
         print_document(json_documents.config_show(start, rows))
@@ -759,7 +764,7 @@ def checkout_or_exit(checkout: Path | None) -> Path:
         return Path(os.path.abspath(checkout))
     found = repository.root(Path.cwd())
     if found is None:
-        print(
+        print_plain(
             f"refcheck: {Path.cwd()} is in no git repository, so it has no rules. Name a checkout, as 'refcheck rules list' prints them.",
             file=sys.stderr,
         )
@@ -773,13 +778,13 @@ def rules_learn():
     try:
         learned = learn_rules_from_git(config_or_exit(Path.cwd()).time_window)
     except NotAGitRepository as error:
-        print(
+        print_plain(
             f"refcheck: rules learn reads git's rename history, and {error}. Run it inside the repository to learn from.",
             file=sys.stderr,
         )
         raise typer.Exit(128) from error
     except LearnRulesError as error:
-        print(f'refcheck: {error}', file=sys.stderr)
+        print_plain(f'refcheck: {error}', file=sys.stderr)
         raise typer.Exit(1) from error
     summary = '\n'.join(
         [
@@ -790,7 +795,7 @@ def rules_learn():
             f'File mappings: {learned.file_mappings}',
         ]
     )
-    print(marked(PASS, summary), file=sys.stderr)
+    print_plain(marked(PASS, summary), file=sys.stderr)
 
 
 @rules_app.command(name='show', epilog=RULES_EPILOG)
@@ -804,12 +809,12 @@ def rules_show(
     try:
         rules = read_rules(path)
     except RulesFileError as error:
-        print(f"refcheck: {error}. 'refcheck rules learn' in {root} writes it again.", file=sys.stderr)
+        print_plain(f"refcheck: {error}. 'refcheck rules learn' in {root} writes it again.", file=sys.stderr)
         raise typer.Exit(1) from error
     if as_json:
         print_document(json_documents.rules_show(root, path, rules))
     elif rules is None:
-        print(f"No rules learned for {root}. 'refcheck rules learn' there writes them.")
+        print_plain(f"No rules learned for {root}. 'refcheck rules learn' there writes them.")
     else:
         print_rules(path, rules)
 
@@ -822,9 +827,9 @@ def rules_list(as_json: Annotated[bool, json_option()] = False):
         print_document(json_documents.rules_list(learned))
         return
     if not learned:
-        print("No rules learned on this machine. 'refcheck rules learn' in a checkout writes them.")
+        print_plain("No rules learned on this machine. 'refcheck rules learn' in a checkout writes them.")
     for root, _, there in learned:
-        print(root if there else f"{root}  (gone: 'refcheck rules clear {root}' deletes its rules)")
+        print_plain(root if there else f"{root}  (gone: 'refcheck rules clear {root}' deletes its rules)")
 
 
 @rules_app.command(name='clear', epilog=RULES_EPILOG)
@@ -834,9 +839,9 @@ def rules_clear(checkout: Annotated[Path | None, typer.Argument(help=CHECKOUT_HE
     try:
         deleted = clear_rules(root)
     except RulesFileError as error:
-        print(f'refcheck: {error}', file=sys.stderr)
+        print_plain(f'refcheck: {error}', file=sys.stderr)
         raise typer.Exit(1) from error
-    print(f'Deleted {deleted}' if deleted else f'No rules learned for {root}, so nothing was deleted.')
+    print_plain(f'Deleted {deleted}' if deleted else f'No rules learned for {root}, so nothing was deleted.')
 
 
 # Registered last so `check` heads the command list. The command is declared
@@ -886,7 +891,7 @@ def load_registries(registries: list[Path]) -> registry_module.Registry:
     try:
         return registry_module.load_all(registries)
     except registry_module.RegistryError as error:
-        print(f'refcheck: {error}. --registry takes a JSON file listing the repos to sweep.', file=sys.stderr)
+        print_plain(f'refcheck: {error}. --registry takes a JSON file listing the repos to sweep.', file=sys.stderr)
         raise typer.Exit(2) from error
 
 
@@ -934,7 +939,7 @@ def config_or_exit(start: Path) -> Config:
     try:
         return load_config(start)
     except ConfigError as error:
-        print(f'refcheck: {error}', file=sys.stderr)
+        print_plain(f'refcheck: {error}', file=sys.stderr)
         raise typer.Exit(2) from error
 
 
@@ -942,7 +947,7 @@ def main_checkout_of(repo_root: Path) -> Path:
     try:
         return repository.main_checkout(repo_root)
     except repository.UnknownMainCheckout as error:
-        print(
+        print_plain(
             f'refcheck: git could not say which repository {repo_root} belongs to, so no other repo can be checked against it.\n{error}',
             file=sys.stderr,
         )

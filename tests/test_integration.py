@@ -13,6 +13,7 @@ from refcheck.checker import ReferenceChecker
 from refcheck.config import KEYS
 from refcheck.config import Config
 from refcheck.config import user_config_path
+from refcheck.output import strip_control_sequences
 from refcheck.output import unsuggested_broken_references
 from refcheck.rules import get_rules_path
 from refcheck.rules import load_rules
@@ -584,6 +585,12 @@ class TestLearnedRulesHint:
         (temp_git_repo / 'run.sh').write_text('#!/usr/bin/env bash\nbash shared/helpers.sh\n')
 
         assert self.hinted_at(temp_git_repo) == []
+
+
+def test_text_from_a_scanned_file_keeps_its_lines_and_loses_every_terminal_control():
+    text = 'a\x1b]52;c;cHduZWQ=\x07b\x1b]0;title\x1b\\c\x1b[2J\x1b[31md\x9b1Ae\x1b(Bf\x07\r\x00\x85\tg\nh → é'
+
+    assert strip_control_sequences(text) == 'abcdef\tg\nh → é'
 
 
 def test_every_way_of_sourcing_a_file_is_validated(tmp_path):

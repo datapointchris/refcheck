@@ -123,6 +123,10 @@ test stub attaches, once.
   temporary file, `rules.clear_rules` deletes it, and
   `rules._adopt_the_earlier_layout` moves an earlier release's copy into place.
   Every other file is read.
+- **The terminal** gets every report line and message through
+  `output.print_plain`, which strips control sequences. A scanned file, a file
+  name, a config key and git's stderr can each hold one. Findings and the
+  `--json` document keep the text as it was read.
 - **The network** is reached only by pyselfupdate: the `update` command and
   the once-a-day release check `notify` runs at a terminal. Importing
   pyselfupdate loads the HTTP and TLS stack, so it is imported inside those two

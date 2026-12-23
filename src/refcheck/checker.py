@@ -3,6 +3,7 @@
 import os
 import re
 from collections.abc import Callable
+from collections.abc import Collection
 from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Sequence
@@ -15,6 +16,7 @@ from pathlib import PurePosixPath
 from . import repository
 from .config import Config
 from .github_urls import GitHubFileUrls
+from .github_urls import own_repo
 from .names import LineKind
 from .names import NameShapes
 from .output import CheckType
@@ -270,6 +272,7 @@ class ReferenceChecker:
         self._repo_roots: dict[Path, Path] = {}
         self._assignments: dict[Path, dict[str, str]] = {}
         self._beside_the_name: tuple[Sequence[str], str, set[int]] | None = None
+        self._own_file_urls: GitHubFileUrls | None = None
         self._rules: dict | None = None
         self._rules_path: Path | None = None
         self.rules_unreadable: str | None = None
@@ -1014,6 +1017,24 @@ class ReferenceChecker:
 
         return self._github_url_gone_from(pattern, lines[index], listed)
 
+    def _own_github_paths_gone(self, line: str) -> list[str]:
+        """Each path a GitHub URL on this line names in this repo's own tree, where the tree lacks it.
+
+        The resolver drops every hit inside a URL, and the sweep's URL reading
+        never credits a path to the tree being scanned. A repo's docs link its
+        own files this way all the same: 120 checkouts on one machine held 202
+        such links, counted with `rg` on 2026-12-23.
+
+        The repo's name on GitHub is read from `origin` on the first line that
+        holds a GitHub URL, so a run that meets none starts no git process.
+        """
+        if 'github' not in line:
+            return []
+        if self._own_file_urls is None:
+            top = repository.root(self.root_dir)
+            self._own_file_urls = own_repo(top) if top else GitHubFileUrls({})
+        return [named.path for named in self._own_file_urls.named_on(line) if not self._exists(named.home / named.path)]
+
     def _github_url_gone_from(self, pattern: str, line: str, listed: ListedRepos) -> str | None:
         """The listed repo a GitHub URL holding the hit names a missing file in, if one does."""
         for named in listed.file_urls.named_on(line):
@@ -1101,7 +1122,13 @@ class ReferenceChecker:
         """Check for old path pattern references."""
         self.check_patterns({pattern: description or f'Old pattern: {pattern}'})
 
-    def check_patterns(self, patterns: dict[str, str], replacements: dict[str, str] | None = None, listed: ListedRepos | None = None):
+    def check_patterns(
+        self,
+        patterns: dict[str, str],
+        replacements: dict[str, str] | None = None,
+        listed: ListedRepos | None = None,
+        bare_names: Collection[str] = (),
+    ):
         """Check for several old paths in one walk of the tree.
 
         A commit that moves a directory stages a rename per file in it, and
@@ -1120,14 +1147,22 @@ class ReferenceChecker:
 
         `listed` is the registry a `--registry` run names. With it, a GitHub
         URL into a listed repo is asked as the move sweep asks one, because the
-        resolver drops every hit inside a URL.
+        resolver drops every hit inside a URL. A GitHub URL into this repo is
+        asked with or without it, through `_own_github_paths_gone`.
+
+        `bare_names` are patterns asked only of a GitHub URL into this repo,
+        and only as its whole path. A filename with no directory is too
+        generic to be evidence anywhere else here, but a URL spells the path
+        whole, so `blob/main/sources.yaml` names the root file and nothing else.
         """
         replacements = replacements or {}
 
         def stale(pattern: str, lines: Sequence[str], index: int, from_file: Path) -> Verdict:
             line = lines[index]
+            if pattern in bare_names:
+                return Verdict(message=f'Found: {pattern}' if pattern in self._own_github_paths_gone(line) else None)
             hits = self._resolved_hits(pattern, line, from_file)
-            if hits is None:
+            if hits is None or any(pattern in path for path in self._own_github_paths_gone(line)):
                 return Verdict(message=f'Found: {pattern}')
             if listed is not None and (owner := self._github_url_gone_from(pattern, line, listed)):
                 return Verdict(message=f'Gone from {owner}: {pattern}')

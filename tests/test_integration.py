@@ -426,6 +426,40 @@ class TestMovesEndToEnd:
         result = run_check('--moves', cwd=temp_git_repo)
         assert result.returncode == 0, result.stdout
 
+    def test_reports_a_github_url_to_this_repos_own_moved_file_at_its_default_branch(self, temp_git_repo):
+        """`origin` names the repo on GitHub, and a bare filename counts only as a URL's whole path."""
+        repo = temp_git_repo
+        (repo / 'docs').mkdir()
+        (repo / 'docs' / 'guide.md').write_text('# Guide\n')
+        (repo / 'sources.yaml').write_text('feeds: []\n')
+        for args in (
+            ['remote', 'add', 'origin', f'https://github.com/example-org/{repo.name}.git'],
+            ['add', '-A'],
+            ['commit', '-m', 'add guide'],
+            ['tag', 'v1.0.0'],
+            ['mv', 'docs/guide.md', 'docs/handbook.md'],
+            ['mv', 'sources.yaml', 'catalog.yaml'],
+            ['commit', '-m', 'rename'],
+        ):
+            subprocess.run(['git', *args], cwd=repo, capture_output=True, check=True)
+        sha = subprocess.run(['git', 'rev-parse', 'HEAD~1'], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
+        branch = subprocess.run(['git', 'branch', '--show-current'], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
+        (repo / 'links.md').write_text(
+            f'[guide](https://github.com/example-org/{repo.name}/blob/{branch}/docs/guide.md#setup)\n'
+            f'pinned: https://github.com/example-org/{repo.name}/blob/{sha}/docs/guide.md\n'
+            f'tagged: https://github.com/example-org/{repo.name}/blob/v1.0.0/docs/guide.md\n'
+            f'sources: https://github.com/Example-Org/{repo.name}/blob/{branch}/sources.yaml\n'
+            'The sources.yaml file lists every feed.\n'
+        )
+
+        code, tree = checked_tree('--moves-since', 'HEAD~1', cwd=repo)
+
+        assert code == 1
+        assert [(issue['file'], issue['line'], issue['suggestion']) for issue in tree['issues']] == [
+            ('links.md', 1, 'now docs/handbook.md'),
+            ('links.md', 4, 'now catalog.yaml'),
+        ]
+
 
 class TestSelfReferences:
     """Test 9: Self-references in comments should be ignored."""

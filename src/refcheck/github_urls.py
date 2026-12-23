@@ -1,10 +1,14 @@
-"""GitHub URLs that name a file on a listed repo's default branch, read as that file's path.
+"""GitHub URLs that name a file on a repo's default branch, read as that file's path.
 
 A page that links another repo's file on GitHub names that repo and a path
 inside it as surely as `<repo-name>/path` does. The URL also names a ref. A
 move lands on the default branch, so a link to that branch breaks with it.
 Another branch, a commit sha or a tag names a tree the move leaves alone, so
 that link keeps working.
+
+The repo is a listed one, matched by the owner and name its registry entry
+declares, or the scanned repo itself, matched by the GitHub repo its `origin`
+remote names.
 """
 
 import re
@@ -31,6 +35,12 @@ TRAILING_PUNCTUATION = '?!.,:*_~'
 PAGE_HOSTS = frozenset({'github.com', 'www.github.com'})
 PAGE_KINDS = frozenset({'blob', 'tree', 'raw'})
 RAW_HOST = 'raw.githubusercontent.com'
+
+# `https://github.com/<owner>/<repo>`, `git@github.com:<owner>/<repo>` or `ssh://git@github.com/<owner>/<repo>`.
+GITHUB_REMOTE = re.compile(
+    r'(?:[a-z][a-z0-9+.-]*://)?(?:[^@/]+@)?(?:www\.)?github\.com(?::\d+)?[:/](?P<owner>[^/]+)/(?P<repo>[^/]+?)(?:\.git)?/?',
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -152,3 +162,27 @@ def read_default_branch(home: Path) -> str | None:
         if ref.startswith(prefix):
             return ref.removeprefix(prefix)
     return None
+
+
+def own_repo(top: Path) -> GitHubFileUrls:
+    """The repo at `top` as the GitHub repo its `origin` remote names, with its files read under `top`.
+
+    The URL is read as configured rather than through `git remote get-url`,
+    which applies `insteadOf` and can answer with a mirror's address instead.
+    A repo whose `origin` is not on GitHub has no URL read as its own.
+    """
+    try:
+        url = git.run(['config', '--get', 'remote.origin.url'], cwd=top)
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return GitHubFileUrls({})
+    named = repo_named_by_remote(url)
+    if named is None:
+        return GitHubFileUrls({})
+    owner, repo = named
+    return GitHubFileUrls({(owner.lower(), repo.lower()): top})
+
+
+def repo_named_by_remote(url: str) -> tuple[str, str] | None:
+    """The owner and repo name a git remote URL on GitHub names, or None for a remote elsewhere."""
+    match = GITHUB_REMOTE.fullmatch(url.strip())
+    return (match['owner'], match['repo']) if match else None

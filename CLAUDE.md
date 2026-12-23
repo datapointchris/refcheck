@@ -74,6 +74,13 @@ its schema.
   URL's path. After a `?`, `=`, `#`, `@` or `%` in a URL, a hit is judged as an
   ordinary path (`_path_tokens_around`). The rename record `--moves` carries
   decides only which set-aside hits are listed, never what is reported.
+- **A GitHub URL into this tree** is read through `_own_github_paths_gone`.
+  The repo is the GitHub repo that `origin`'s configured URL names
+  (`github_urls.own_repo`), read on the first line holding a GitHub URL. A URL
+  at the default branch is reported when the path it names is not in the
+  tree. `--moves` asks its bare filenames here and nowhere else in this tree
+  (`bare_names`), and only as the URL's whole path. Every `check_patterns` run
+  asks it, so the `--pattern` sweep asks each repo about its own links.
 - **`--pattern` with `--registry`** asks every other listed repo what it asks
   this tree (`patterns_across_repos`). Each repo runs `check_patterns` with the
   registry's `ListedRepos`, and so does this tree. The resolver drops every hit

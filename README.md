@@ -266,7 +266,15 @@ refcheck check --moves-since origin/main     # every move the branch made, for C
 The answer covers every file type: markdown, YAML, Dockerfiles and code alike. A
 path that came back is skipped, since it is not stale. A bare filename with no
 directory is skipped too, because inside one repo it is too generic to be
-evidence. `--registry` asks it anyway.
+evidence. `--registry` asks it anyway. This repo's own GitHub URLs ask it too,
+since a URL spells the path whole.
+
+A GitHub URL to this repo's own file counts as a reference to it. The repo is
+the one the `origin` remote names on GitHub. After `docs/guide.md` moves,
+`https://github.com/<owner>/<repo>/blob/main/docs/guide.md` is reported. The URL
+counts only at the repo's default branch, as the `--registry` sweep reads one.
+When a link names a commit sha or a tag, it stays silent. So does every URL in
+a repo whose `origin` is not on GitHub.
 
 git also records what each path became. A hit spelling that path is a repair the
 run can prove, so it is not listed. Every other hit that resolves on disk is
@@ -329,7 +337,9 @@ hit in a URL's path is dropped, because that path names no file on disk. The
 rule is that path characters run unbroken from the hit back to a colon, such as
 the one in `https://`. Characters such as `?`, `=`, `#`, `@` and `%` break the
 run. So `old/path/` in `https://example.com/view?file=old/path/` is read as an
-ordinary path. A file the scan never opened is not listed either.
+ordinary path. A GitHub URL to this repo's own file is read as `--moves`
+describes, and reported when the file it names is gone. A file the scan never
+opened is not listed either.
 `refcheck config show` prints every exclusion in force.
 
 Two spellings of one name are not ordered. `--pattern .markdownlint.json` finds

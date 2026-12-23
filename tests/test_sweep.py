@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from refcheck import sweep
+from refcheck.github_urls import repo_named_by_remote
 from refcheck.registry import Registry
 from refcheck.registry import Repo
 from refcheck.scan_scope import ScanScope
@@ -495,6 +496,19 @@ class TestAGitHubUrlThatNamesTheRepoItReaches:
         )
 
         assert names(sweep.across_repos(on_github(upstream, consumer), {'config/versions.json': 'now config/pinned-versions.json'})) == []
+
+
+@pytest.mark.parametrize(
+    ('remote', 'named'),
+    [
+        ('https://github.com/example-org/store.git\n', ('example-org', 'store')),
+        ('git@github.com:example-org/store.git', ('example-org', 'store')),
+        ('ssh://git@github.com:22/example-org/store', ('example-org', 'store')),
+        ('https://gitlab.com/example-org/store.git', None),
+    ],
+)
+def test_a_remote_on_github_names_the_repo_a_url_links_as_its_own(remote, named):
+    assert repo_named_by_remote(remote) == named
 
 
 class TestWhatTheSweepCouldNotRead:

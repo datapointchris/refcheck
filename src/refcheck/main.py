@@ -567,8 +567,9 @@ def check(
         checker.run_all_checks()
 
         if question is Question.MOVES and repo_root is not None:
-            # A bare name is asked for only when there are other repos to ask,
-            # where an absolute path settles it. In this repo it stays out.
+            # A bare name settles nothing in this repo, except as the whole path
+            # of a GitHub URL into it. Other repos reach it by an absolute path,
+            # which settles it, so the sweep asks it whole.
             try:
                 found = (
                     moves_module.since(moves_since, repo_root, include_bare_names=True)
@@ -582,8 +583,9 @@ def check(
             # tested against it rather than taken for a repair on the strength
             # of some file of that name being on disk.
             checker.check_patterns(
-                {move.old: move.description for move in found if not move.is_bare},
+                {move.old: move.description for move in found},
                 {move.old: move.new for move in found if move.new},
+                bare_names={move.old for move in found if move.is_bare},
             )
             checker.credit_moves({move.old: move.description for move in found})
             sweep_patterns = {move.old: move.description for move in found}

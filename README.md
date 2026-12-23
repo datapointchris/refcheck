@@ -516,7 +516,7 @@ the repo holding it.
 | `https://github.com/example-org/store/blob/main/versions.json`, gone from `store` | reported |
 | the same URL at another branch, a commit sha or a tag, or under another owner | silent |
 | `- config/versions.json` under `repo: store`, after `store` moved it | reported |
-| ``- othertool `config/versions.json` ``, in a list naming no repo | silent |
+| ``- othertool `config/versions.json` ``, in a list naming no repo | silent while a listed repo holds a `versions.json`, reported once none does |
 | `PINS = "versions.json"`, a filename literal | silent while a listed repo holds a `versions.json`, reported once none does |
 | `The pins live in versions.json`, prose | silent |
 | `store renamed versions.json last week`, a bare repo name | silent |

@@ -91,9 +91,10 @@ errors. Warnings exit 0. `--strict` fails on them and `--no-warn` drops them.
 publishes.
 
 `refcheck check` with no question validates every `source` and `bash` target in
-the tree, and warns on fragile paths. Three flags each ask a different question
-instead: `--pattern`, `--moves` (or `--moves-since`) and `--name`. A run asks
-one. Passing two exits 2, because answering the first would print a tick read as
+the tree, and warns on fragile paths. Three flags each ask a question of their
+own. `--pattern` and `--name` ask theirs instead of that validation. `--moves`
+(or `--moves-since`) asks its question beside it. A run takes one of the three.
+Passing two exits 2, because answering the first would print a tick read as
 covering both.
 
 `--registry` widens a question to every repo a registry lists. It needs one of

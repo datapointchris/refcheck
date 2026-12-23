@@ -669,10 +669,11 @@ sweep. Read on the defaults instead, it would report what it declared excluded.
 uv run pytest
 ```
 
-The suite also runs as a pre-commit hook on any commit staging a Python file.
-The CLI tests run `refcheck` from `PATH`. Under `uv run` that is the editable
-install in `.venv`. A bare `pytest` on a machine with refcheck installed tests
-the installed release instead.
+The suite also runs as a pre-commit hook on any commit staging a file that a
+test imports or reads. The CLI tests run the `refcheck` beside the interpreter
+that runs pytest. Under `uv run` that is the editable install in `.venv`. Where
+no `refcheck` sits there, `pytest` stops rather than testing an installed
+release.
 
 The runtime dependencies are typer and
 [pyselfupdate](https://github.com/datapointchris/pyselfupdate). Everything else

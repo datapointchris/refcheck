@@ -192,8 +192,10 @@ CHECK_EPILOG = '\n\n'.join(
         (
             'Not read, so a clean run says nothing about it: an unquoted source target with no / and no '
             '.sh, .bash or .zsh suffix, such as source .env, any source after the first on a line, a '
-            'bash/sh call with an option before the path, such as bash -e x.sh, and a bash/sh path that '
-            'opens on a variable, such as bash "$SCRIPT_DIR/x.sh".'
+            'bash/sh call with an option before the path, such as bash -e x.sh, a path behind a variable '
+            'that no script here sets from its own directory or the repo root, such as '
+            'bash "$UNSET_DIR/x.sh", and a path whose quotes close after the variable, such as '
+            'bash "$SCRIPT_DIR"/x.sh.'
         ),
         (
             'Warnings, checked by default, exit 0 unless --strict: relative paths that only resolve from '

@@ -159,8 +159,7 @@ Errors exit 1:
   and `source ".env"` is. Only the first `source` or `.` on a line is read.
 - A `bash` or `sh` invocation of a `.sh` file that is not there, where the path
   comes straight after `bash` or `sh`. A call with an option first, such as
-  `bash -e x.sh`, is not read. Neither is a path that opens on a variable, such
-  as `bash "$SCRIPT_DIR/x.sh"`.
+  `bash -e x.sh`, is not read.
 - A path the run was handed and could not read: a directory that will not list,
   or a file that will not open.
 
@@ -208,8 +207,8 @@ segments: `home/.local/lib/log.sh` satisfies `~/.local/lib/log.sh`. A CI
 runner's home holds nothing the repo deploys, so this keeps its answer the same
 as a desk that ran the install. A file sharing only the basename does not count.
 
-**A variable in a `source` path is resolved where the script derives it from a
-directory refcheck can name.** Any name counts, in four shapes:
+**A variable in a `source` or `bash` path is resolved where the script derives
+it from a directory refcheck can name.** Any name counts, in four shapes:
 
 - **The script's own directory.** `cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd`
   walks from it, and so does the same with `$0`.
@@ -224,7 +223,9 @@ Markdown has no assignments of its own. It borrows each variable the repo's
 scripts set to the root and to nothing else. A variable some script sets to its
 own directory stays unresolved there, because a doc has no one script for it to
 be relative to. A path behind any other variable is skipped rather than
-guessed. A miss prints both forms, as above.
+guessed, so `bash "$UNSET_DIR/x.sh"` passes. So does a path whose quotes close
+after the variable, as in `bash "$SCRIPT_DIR"/x.sh`. A miss prints both forms,
+as above.
 
 **Documentation widens the guards and never skips the line.** Markdown, a `#`
 comment and an `echo` or `printf` line are documentation. There, a path whose

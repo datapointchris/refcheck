@@ -692,15 +692,23 @@ def test_prose_borrows_only_a_variable_every_script_sets_to_the_root(tmp_path):
 
 
 def test_a_variable_a_script_walks_to_from_its_own_directory_resolves(tmp_path):
+    """Behind `source` and `bash` alike, and a variable nothing here derives stays unread."""
     (tmp_path / 'bin').mkdir()
+    (tmp_path / 'lib').mkdir()
+    (tmp_path / 'lib' / 'there.sh').write_text('#!/usr/bin/env bash\n')
     (tmp_path / 'bin' / 'run.sh').write_text(
-        '#!/usr/bin/env bash\nROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." &> /dev/null && pwd)"\nsource "$ROOT/lib/gone.sh"\n'
+        '#!/usr/bin/env bash\nROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." &> /dev/null && pwd)"\n'
+        'source "$ROOT/lib/gone.sh"\n'
+        'bash "$ROOT/lib/gone-script.sh"\n'
+        'bash "$ROOT/lib/there.sh"\n'
+        'bash "$UNKNOWN/gone.sh"\n'
+        'bash lib/$UNKNOWN.sh\n'
     )
 
     checker = ReferenceChecker(tmp_path)
-    checker.check_source_statements()
+    checker.run_all_checks()
 
-    assert [issue.target for issue in checker.issues] == [str(tmp_path / 'lib' / 'gone.sh')]
+    assert [issue.target for issue in checker.issues] == [str(tmp_path / 'lib' / 'gone.sh'), str(tmp_path / 'lib' / 'gone-script.sh')]
 
 
 def test_a_system_file_under_etc_is_not_a_repo_reference(tmp_path):

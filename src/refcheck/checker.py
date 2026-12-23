@@ -1556,11 +1556,18 @@ class ReferenceChecker:
                 for match in invocations:
                     script_path = match.group(1).rstrip('"\'')
 
-                    if not script_path or self.is_dynamic_path(script_path):
+                    if not script_path or ('$' not in script_path and self.is_dynamic_path(script_path)):
                         continue
 
                     if documentation and self.names_a_placeholder(script_path):
                         continue
+
+                    original_path = script_path
+                    if '$' in script_path:
+                        try:
+                            script_path = self.resolve_path(script_path, self.parse_variable_assignments(file_path))
+                        except ValueError:
+                            continue
 
                     if documentation and self.describes_another_tree(script_path):
                         continue
@@ -1572,7 +1579,7 @@ class ReferenceChecker:
                                 file=rel_path,
                                 line_num=line_num,
                                 check_type=CheckType.SCRIPT,
-                                message=f'Missing: {script_path}',
+                                message=f'Missing: {original_path}' + (f' → {script_path}' if original_path != script_path else ''),
                                 similar_files=similar,
                                 target=script_path,
                             )

@@ -45,6 +45,7 @@ from .rules import learn_rules_from_git
 from .rules import learned_checkouts
 from .rules import read_rules
 from .selfupdate import print_version
+from .selfupdate import streams_are_a_terminal
 from .selfupdate import update_config
 
 HELP = (
@@ -652,10 +653,11 @@ def check(
             if filenames_still_held or unmatchable:
                 print()
 
-    # 444ms → 340ms on `refcheck --help`, 2026-11-21
-    from pyselfupdate import notify
+    if streams_are_a_terminal():
+        # 257ms → 205ms on `refcheck check` writing to a pipe, 2026-12-23
+        from pyselfupdate import notify
 
-    notify(update_config())
+        notify(update_config())
 
     raise typer.Exit(int(failed))
 

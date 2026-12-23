@@ -7,6 +7,7 @@ network happens before the install -- so it is imported, never reimplemented.
 
 import importlib.metadata
 import json
+import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -23,6 +24,18 @@ def update_config() -> 'pyselfupdate.Config':
     import pyselfupdate
 
     return pyselfupdate.Config(tool='refcheck', owner='datapointchris')
+
+
+def streams_are_a_terminal() -> bool:
+    """Whether stdout and stderr both reach a terminal, the first thing the release notice requires.
+
+    Asked before pyselfupdate is imported, since the notice skips every other
+    run, and a hook, a CI job or a script would load the library to print
+    nothing. A stream the caller closed is None or raises when asked."""
+    try:
+        return all(stream is not None and stream.isatty() for stream in (sys.stdout, sys.stderr))
+    except ValueError:
+        return False
 
 
 def installed_version() -> str:

@@ -132,7 +132,16 @@ EPILOG = '\n\n'.join(
     ]
 )
 
-CONFIG_EPILOG = '\n\n'.join([EXAMPLES_HEADING, *CONFIG_EXAMPLES])
+EXIT_CODES_HEADING = '[b]Exit codes[/b]'
+
+CONFIG_EPILOG = '\n\n'.join(
+    [
+        EXAMPLES_HEADING,
+        *CONFIG_EXAMPLES,
+        EXIT_CODES_HEADING,
+        '0: printed.\n2: a mistake in the command, or a config file refcheck cannot take as written. The message on stderr names which.',
+    ]
+)
 
 UPDATE_EPILOG = '\n\n'.join(
     [
@@ -140,6 +149,12 @@ UPDATE_EPILOG = '\n\n'.join(
         '[b]refcheck update[/b] — install the newest release and list its commits',
         '[b]refcheck update --check[/b] — only report whether a newer one exists',
         '[b]refcheck update --no-changelog[/b] — install it without listing its commits',
+        EXIT_CODES_HEADING,
+        (
+            '0: updated, already the latest, or --check answered.\n'
+            '1: the update or the check for one failed, and stderr says why.\n'
+            '2: a mistake in the command.'
+        ),
     ]
 )
 
@@ -149,6 +164,13 @@ RULES_EPILOG = '\n\n'.join(
         *RULES_EXAMPLES,
         "[b]refcheck rules clear[/b] — delete this checkout's rules",
         '[b]refcheck check[/b] — a broken source or bash reference then lists what the learned rules say replaced its target',
+        EXIT_CODES_HEADING,
+        (
+            '0: done, or there were no rules to show, list or clear.\n'
+            '1: git could not read the rename history, or a rules file could not be read, written or deleted.\n'
+            '2: a mistake in the command, or a config file refcheck cannot take as written.\n'
+            '128: learn, or show or clear with no checkout named, outside a git repository.'
+        ),
     ]
 )
 
@@ -206,6 +228,14 @@ CHECK_EPILOG = '\n\n'.join(
             'reference was repaired or that the old name is simply still there is yours to say, so each '
             'one is listed with the path it resolved to. --moves knows what each path became and lists '
             'only the hits that record cannot account for.'
+        ),
+        EXIT_CODES_HEADING,
+        (
+            '0: clean, or only warnings without --strict.\n'
+            '1: an error, a warning under --strict, or a listed repo the sweep could not read.\n'
+            '2: refused, because the command, a directory, a registry, a config file or a git range could '
+            'not be taken as given. The message on stderr names which.\n'
+            '128: --moves or --moves-since outside a git repository.'
         ),
         '[b]What --name counts as a use of the name[/b]',
         (

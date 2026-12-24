@@ -10,8 +10,12 @@ site and the sweep reads what it was handed.
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
+
+# A scheme and `://`, as RFC 3986 spells the start of a URL.
+WEB_ADDRESS = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*://')
 
 
 class RegistryError(Exception):
@@ -70,7 +74,9 @@ def load(registry_path: Path) -> Registry:
     A registry is a bare array of entries, or an object holding them under
     `repos` or `stores`. `exclude_paths` is the registry's own declaration of
     what it keeps but does not own — third-party clones read for reference — so
-    it is applied here rather than left to a flag.
+    it is applied here rather than left to a flag. An entry whose path is a web
+    address is a service, which keeps no file on any disk, so it is left out
+    rather than counted as a directory the sweep could not read.
     """
     try:
         document = json.loads(registry_path.read_text(encoding='utf-8'))
@@ -99,6 +105,8 @@ def load(registry_path: Path) -> Registry:
             continue
         if not entry.get('path'):
             unusable.append(f'{entry.get("name") or f"entry {position}"} names no path')
+            continue
+        if WEB_ADDRESS.match(entry['path']):
             continue
         path = expand(entry['path'])
         if any(path == home or path.is_relative_to(home) for home in excluded):

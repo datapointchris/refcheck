@@ -466,6 +466,8 @@ The registry is named at the call site. refcheck never goes looking for one,
 because one machine's registry lists a different set of repos from another's.
 Any JSON naming repo paths works: a bare array of entries, or an object holding
 them under `repos` or `stores`. An object's `exclude_paths` list is honored.
+An entry whose `path` is a web address, such as `https://notes.example.com`, is
+a service rather than a directory, so the sweep leaves it out.
 An entry's `owner` is the GitHub account its repo lives under. Each entry
 declares its own, and an object's top-level `owner` is never read as one.
 

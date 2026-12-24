@@ -25,6 +25,8 @@ These are not shortfalls, and counting one fails a run that missed nothing:
   miss.
 - **A file that is not UTF-8.** Its bytes arrived. Naming every binary would
   bury the findings.
+- **A registry entry whose path is a web address.** A service keeps it, so no
+  disk holds a file of it. `registry.load` leaves it out.
 
 Retired repos are the one deliberate skip in a sweep. In `print_results`, each
 block runs on its own condition and none returns early. A run can be clean,

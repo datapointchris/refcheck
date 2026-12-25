@@ -25,6 +25,8 @@ dev = [
     "pytest>=8.0.0",
     "pyyaml>=6.0",
     "ruff==0.17.1",
+    "types-jsonschema>=4.26.0.20261224",
+    "types-pyyaml>=6.0.12.20261223",
 ]
 
 

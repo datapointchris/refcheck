@@ -79,8 +79,8 @@ with the path argument, never with `cd`.
 The first `refcheck check` on an older repo may print warnings beside the
 errors. Warnings exit 0. `--strict` fails on them and `--no-warn` drops them.
 
-`--moves` reads git, so it exits 128 outside a repository. The hook is the same
-`refcheck check --moves`, run on every commit.
+`--moves` reads git, so outside a repository it is refused with exit 2. The
+hook is the same `refcheck check --moves`, run on every commit.
 
 ## The grammar
 
@@ -112,11 +112,10 @@ Exit codes:
   not reach, or a warning under `--strict`.
 - `2`: refused before the scan, because an input or the repository could not
   be taken as given. A directory that is not there, a range git cannot diff and
-  a config file refcheck cannot take as written are each refused this way. The
-  message on stderr names which.
-- `128`: `--moves`, `--moves-since`, `rules learn`, or `rules show` or
-  `rules clear` with no checkout named, outside a git repository, which is
-  git's own code for it.
+  a config file refcheck cannot take as written are each refused this way. So
+  are `--moves`, `--moves-since`, `rules learn`, and `rules show` or
+  `rules clear` with no checkout named, outside a git repository. The message
+  on stderr names which.
 
 ## Which surface answers which question
 

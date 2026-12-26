@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "urn:refcheck:rules-show:v1",
   "title": "refcheck rules show --json",
-  "description": "One checkout's learned rules and where they live. A run naming no checkout from outside a git repository exits 128 and prints no document.",
+  "description": "One checkout's learned rules and where they live. A run naming no checkout from outside a git repository exits 2 and prints no document.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "checkout", "rules_file", "rules"],

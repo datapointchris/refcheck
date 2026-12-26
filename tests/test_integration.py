@@ -559,12 +559,12 @@ class TestRules:
         assert shown['rules_file'] in learned.stderr
         assert shown['rules']['file_mappings'] == {'logging.sh': 'log.sh'}
 
-    def test_outside_a_repository_exits_as_git_does(self, tmp_path, monkeypatch):
+    def test_outside_a_repository_is_refused_as_a_usage_error(self, tmp_path, monkeypatch):
         monkeypatch.setenv('HOME', str(tmp_path))
 
         result = run_refcheck('rules', 'learn', cwd=tmp_path)
 
-        assert result.returncode == 128
+        assert result.returncode == 2
 
     def test_a_rules_file_cut_short_by_a_failed_write_is_reported_rather_than_read_as_empty(self, deployed_repo):
         rules_file = get_rules_path(deployed_repo)

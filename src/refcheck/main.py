@@ -169,8 +169,8 @@ RULES_EPILOG = '\n\n'.join(
         (
             '0: done, or there were no rules to show, list or clear.\n'
             '1: git could not read the rename history, or a rules file could not be read, written or deleted.\n'
-            '2: a mistake in the command, or a config file refcheck cannot take as written.\n'
-            '128: learn, or show or clear with no checkout named, outside a git repository.'
+            '2: a mistake in the command, a config file refcheck cannot take as written, or learn, '
+            'or show or clear with no checkout named, outside a git repository.'
         ),
     ]
 )
@@ -235,8 +235,8 @@ CHECK_EPILOG = '\n\n'.join(
             '0: clean, or only warnings without --strict.\n'
             '1: an error, a warning under --strict, or a listed repo the sweep could not read.\n'
             '2: refused, because the command, a directory, a registry, a config file or a git range could '
-            'not be taken as given. The message on stderr names which.\n'
-            '128: --moves or --moves-since outside a git repository.'
+            'not be taken as given, or --moves or --moves-since ran outside a git repository. The '
+            'message on stderr names which.'
         ),
         '[b]What --name counts as a use of the name[/b]',
         (
@@ -528,7 +528,7 @@ def check(
             'Run it inside the repository the change is in.',
             file=sys.stderr,
         )
-        raise typer.Exit(128)
+        raise typer.Exit(2)
 
     checker = ReferenceChecker(
         root_dir=root_dir,
@@ -770,7 +770,7 @@ def checkout_or_exit(checkout: Path | None) -> Path:
             f"refcheck: {Path.cwd()} is in no git repository, so it has no rules. Name a checkout, as 'refcheck rules list' prints them.",
             file=sys.stderr,
         )
-        raise typer.Exit(128)
+        raise typer.Exit(2)
     return found
 
 
@@ -784,7 +784,7 @@ def rules_learn():
             f"refcheck: rules learn reads git's rename history, and {error}. Run it inside the repository to learn from.",
             file=sys.stderr,
         )
-        raise typer.Exit(128) from error
+        raise typer.Exit(2) from error
     except LearnRulesError as error:
         print_plain(f'refcheck: {error}', file=sys.stderr)
         raise typer.Exit(1) from error

@@ -445,7 +445,15 @@ def check(
     # is the tool certifying a tree it never opened, which is worse than any
     # finding it could have reported.
     if path is not None and not search_path.exists():
-        print_plain(f'refcheck: {search_path} is not there, so a scan of it would call every reference in it valid.', file=sys.stderr)
+        # A typo and a moved directory print the same refusal, so it names the
+        # nearest directory that is there rather than guessing which happened.
+        nearest = next(parent for parent in search_path.parents if parent.exists())
+        print_plain(
+            f'refcheck: {search_path} is not there, so a scan of it would call every reference in it valid.\n'
+            f'ls {shlex.quote(str(nearest))} lists what is there. '
+            'refcheck check takes one of those directories, or none to check the current one.',
+            file=sys.stderr,
+        )
         raise typer.Exit(2)
 
     try:

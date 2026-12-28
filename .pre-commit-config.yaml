@@ -1,6 +1,10 @@
-# forge-toolchain: 79
+# forge-toolchain: 81
 fail_fast: true
 default_stages: [pre-commit]
+ci:
+  skip:
+    # The python job already runs this suite in full.
+    - pytest
 repos:
 
 # generated:conventional-commits - Conventional commits

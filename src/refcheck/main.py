@@ -209,8 +209,8 @@ CHECK_EPILOG = '\n\n'.join(
         '[b]What counts as what[/b]',
         (
             'Errors, always checked, exit 1: a source statement naming a file that is not there, a bash/sh '
-            'invocation of a .sh file that is not there, any --pattern hit, and any path this run was '
-            'handed and could not read.'
+            'invocation of a .sh file that is not there, a --pattern hit whose path is not on disk, every '
+            '--name hit, and any path this run was handed and could not read.'
         ),
         (
             'Not read, so a clean run says nothing about it: an unquoted source target with no / and no '

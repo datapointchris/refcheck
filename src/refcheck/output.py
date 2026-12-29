@@ -16,6 +16,7 @@ from typing import TextIO
 
 if TYPE_CHECKING:
     from .resolved_config import Resolved
+    from .rules import Rules
     from .sweep import SweepResult
 
 
@@ -414,17 +415,13 @@ def print_document(record: dict) -> None:
     print(json.dumps(record, indent=2))
 
 
-def print_rules(path: Path, rules: dict) -> None:
+def print_rules(path: Path, rules: 'Rules') -> None:
     """Print where a rules file is, what it was learned from, and every mapping in it."""
     print_plain(path)
-    metadata = rules.get('_metadata', {})
-    if metadata:
-        print_plain(
-            f'Learned {metadata.get("generated")} from {count(metadata.get("commits_analyzed", 0), "commit")} '
-            f'over {metadata.get("time_window")} of history'
-        )
-    for heading, key in (('Directory mappings', 'directory_mappings'), ('File mappings', 'file_mappings')):
-        mappings = rules.get(key, {})
+    learned = rules.provenance
+    if learned is not None:
+        print_plain(f'Learned {learned.generated} from {count(learned.commits_analyzed, "commit")} over {learned.time_window} of history')
+    for heading, mappings in (('Directory mappings', rules.directory_mappings), ('File mappings', rules.file_mappings)):
         print_plain(f'\n{heading} ({len(mappings)}):')
         for old, new in mappings.items():
             print_plain(f'  {old} → {new}')

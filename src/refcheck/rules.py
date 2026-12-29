@@ -8,7 +8,9 @@ import os
 import subprocess
 import tempfile
 from dataclasses import dataclass
+from dataclasses import field
 from pathlib import Path
+from typing import Any
 
 from . import git
 from . import repository
@@ -84,11 +86,62 @@ def _adopt_the_earlier_layout(root: Path) -> None:
             earlier.rmdir()
 
 
-def no_rules() -> dict:
-    return {'directory_mappings': {}, 'file_mappings': {}}
+@dataclass(frozen=True)
+class Provenance:
+    """What one learn run read to write a rules file."""
+
+    generated: str
+    time_window: str
+    commits_analyzed: int
 
 
-def read_rules(rules_path: Path) -> dict | None:
+@dataclass(frozen=True)
+class Rules:
+    """One checkout's learned renames, the one place their file's key names are spelled.
+
+    `directory_mappings` maps an old directory, ending in /, to the one a rename
+    moved its files to. `file_mappings` maps an old filename to its new one.
+    """
+
+    directory_mappings: dict[str, str] = field(default_factory=dict)
+    file_mappings: dict[str, str] = field(default_factory=dict)
+    provenance: Provenance | None = None
+
+    def to_document(self) -> dict[str, Any]:
+        """The file's JSON shape, which `rules show --json` prints as its `rules`."""
+        document: dict[str, Any] = {}
+        if self.provenance is not None:
+            document['_metadata'] = {
+                'generated': self.provenance.generated,
+                'time_window': self.provenance.time_window,
+                'commits_analyzed': self.provenance.commits_analyzed,
+            }
+        document['directory_mappings'] = dict(self.directory_mappings)
+        document['file_mappings'] = dict(self.file_mappings)
+        return document
+
+
+def no_rules() -> Rules:
+    return Rules()
+
+
+def _string_mapping(value: object) -> dict[str, str] | None:
+    if not isinstance(value, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in value.items()):
+        return None
+    return value
+
+
+def _provenance(value: object) -> Provenance | None:
+    """The learn run's record, where the file carries a whole one."""
+    if not isinstance(value, dict):
+        return None
+    generated, time_window, commits = value.get('generated'), value.get('time_window'), value.get('commits_analyzed')
+    if not (isinstance(generated, str) and isinstance(time_window, str) and isinstance(commits, int)):
+        return None
+    return Provenance(generated, time_window, commits)
+
+
+def read_rules(rules_path: Path) -> Rules | None:
     """The rules in one file, or None where there is no file.
 
     A file that is there and cannot be read as rules raises RulesFileError.
@@ -103,16 +156,21 @@ def read_rules(rules_path: Path) -> dict | None:
         raise RulesFileError(f'{rules_path} could not be read: {error.strerror}') from error
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
         raise RulesFileError(f'{rules_path} is not JSON: {error}') from error
-    if not isinstance(loaded, dict) or not all(isinstance(loaded.get(key), dict) for key in no_rules()):
-        raise RulesFileError(f'{rules_path} holds no directory_mappings and file_mappings objects')
-    return loaded
+    unreadable = RulesFileError(f'{rules_path} holds no directory_mappings and file_mappings objects mapping a path to a path')
+    if not isinstance(loaded, dict):
+        raise unreadable
+    directory_mappings = _string_mapping(loaded.get('directory_mappings'))
+    file_mappings = _string_mapping(loaded.get('file_mappings'))
+    if directory_mappings is None or file_mappings is None:
+        raise unreadable
+    return Rules(directory_mappings, file_mappings, _provenance(loaded.get('_metadata')))
 
 
 @dataclass(frozen=True)
 class LoadedRules:
     """The rules a run reads, the file they come from, and why that file was not read where it could not be."""
 
-    rules: dict
+    rules: Rules
     path: Path | None
     unreadable: str | None = None
 
@@ -164,7 +222,7 @@ def clear_rules(checkout: Path) -> Path | None:
     return path
 
 
-def write_rules(rules_path: Path, rules: dict) -> None:
+def write_rules(rules_path: Path, rules: Rules) -> None:
     """Replace a checkout's rules file whole, so a write that fails leaves the previous file as it was.
 
     Raises LearnRulesError where the directory or the file cannot be written.
@@ -174,7 +232,7 @@ def write_rules(rules_path: Path, rules: dict) -> None:
         rules_path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile('w', dir=rules_path.parent, prefix='.rules.', suffix='.tmp', delete=False) as handle:
             staged = Path(handle.name)
-            json.dump(rules, handle, indent=2)
+            json.dump(rules.to_document(), handle, indent=2)
         os.replace(staged, rules_path)
     except OSError as error:
         if staged is not None:
@@ -252,15 +310,15 @@ def learn_rules_from_git(time_window: str) -> LearnedRules:
 
     sorted_dirs = sorted(directory_mappings.items(), key=lambda x: -x[1][1])
     top_directory_mappings = {k: v[0] for k, v in sorted_dirs[:20]}
-    rules = {
-        '_metadata': {
-            'generated': dt.datetime.now(dt.UTC).isoformat(timespec='seconds'),
-            'time_window': time_window,
-            'commits_analyzed': len(commits_analyzed),
-        },
-        'directory_mappings': top_directory_mappings,
-        'file_mappings': file_mappings,
-    }
+    rules = Rules(
+        directory_mappings=top_directory_mappings,
+        file_mappings=file_mappings,
+        provenance=Provenance(
+            generated=dt.datetime.now(dt.UTC).isoformat(timespec='seconds'),
+            time_window=time_window,
+            commits_analyzed=len(commits_analyzed),
+        ),
+    )
 
     write_rules(rules_path, rules)
 

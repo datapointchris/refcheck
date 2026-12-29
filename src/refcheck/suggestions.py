@@ -5,6 +5,7 @@ from collections.abc import Callable
 from difflib import get_close_matches
 from pathlib import Path
 
+from .rules import Rules
 from .scan_scope import ScanScope
 
 
@@ -87,7 +88,7 @@ class FileSuggestions:
                     files.append(rel_path)
         return sorted(files)
 
-    def find_similar_files(self, missing_path: str, rules: dict, referring_file: str | None = None) -> list[str]:
+    def find_similar_files(self, missing_path: str, rules: Rules, referring_file: str | None = None) -> list[str]:
         """
         Find files that might be renamed versions of missing_path.
 
@@ -112,16 +113,15 @@ class FileSuggestions:
                 suggestions.append(f'{path} ({reason})')
 
         # Check directory mappings from rules
-        for old_prefix, new_prefix in rules.get('directory_mappings', {}).items():
+        for old_prefix, new_prefix in rules.directory_mappings.items():
             if missing_path.startswith(old_prefix):
                 mapped_path = missing_path.replace(old_prefix, new_prefix, 1)
                 if (self.root_dir / mapped_path).exists():
                     add_suggestion(mapped_path, 'known mapping')
 
         # Check file mappings from rules
-        if basename in rules.get('file_mappings', {}):
-            new_name = rules['file_mappings'][basename]
-            for f in by_name.get(new_name, []):
+        if basename in rules.file_mappings:
+            for f in by_name.get(rules.file_mappings[basename], []):
                 add_suggestion(str(f), 'known mapping')
 
         # 1. Exact basename match

@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+from refcheck.rules import Rules
 from refcheck.rules import get_rules_path
 from refcheck.rules import load_rules
 
@@ -30,7 +31,7 @@ class TestGetRulesPath:
 
         assert loaded.path == rules_path
         assert rules_path.is_relative_to(state_home)
-        assert loaded.rules['directory_mappings'] == {'old/': 'new/'}
+        assert loaded.rules == Rules(directory_mappings={'old/': 'new/'})
 
 
 class TestLoadRules:
@@ -39,5 +40,5 @@ class TestLoadRules:
     def test_returns_empty_rules_when_no_file(self, temp_dir):
         loaded = load_rules(temp_dir)
 
-        assert loaded.rules == {'directory_mappings': {}, 'file_mappings': {}}
+        assert loaded.rules == Rules()
         assert loaded.path is None

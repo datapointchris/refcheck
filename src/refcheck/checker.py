@@ -24,6 +24,7 @@ from .output import Issue
 from .output import SetAside
 from .output import Unreadable
 from .output import Warning
+from .rules import Rules
 from .rules import load_rules
 from .scan_scope import ScanScope
 from .suggestions import FileSuggestions
@@ -273,7 +274,7 @@ class ReferenceChecker:
         self._assignments: dict[Path, dict[str, str]] = {}
         self._beside_the_name: tuple[Sequence[str], str, set[int]] | None = None
         self._own_file_urls: GitHubFileUrls | None = None
-        self._rules: dict | None = None
+        self._rules: Rules | None = None
         self._rules_path: Path | None = None
         self.rules_unreadable: str | None = None
         self._borrowed: dict[str, str] | None = None
@@ -545,7 +546,7 @@ class ReferenceChecker:
         stem = basename.rsplit('.', 1)[0].lower()
         return stem in self.PLACEHOLDER_STEMS or stem.startswith(self.PLACEHOLDER_PREFIXES)
 
-    def load_rules(self) -> dict:
+    def load_rules(self) -> Rules:
         """The learned rules for this tree, read once. Where the file could not be read, `rules_unreadable` says why."""
         if self._rules is not None:
             return self._rules

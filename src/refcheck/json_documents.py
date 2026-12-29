@@ -19,6 +19,7 @@ from .output import Warning
 if TYPE_CHECKING:
     from .moves import Move
     from .resolved_config import Resolved
+    from .rules import Rules
     from .sweep import SweepResult
 
 CHECK_SCHEMA_VERSION = 1
@@ -32,9 +33,10 @@ def config_show(start: Path, rows: 'list[Resolved]') -> dict[str, Any]:
     return {'schema_version': CONFIG_SHOW_SCHEMA_VERSION, 'start': str(start), 'rows': [asdict(row) for row in rows]}
 
 
-def rules_show(checkout: Path, rules_file: Path, rules: dict | None) -> dict[str, Any]:
+def rules_show(checkout: Path, rules_file: Path, rules: 'Rules | None') -> dict[str, Any]:
     """`rules show --json`, in the shape `schemas/rules-show.schema.json` publishes."""
-    return {'schema_version': RULES_SHOW_SCHEMA_VERSION, 'checkout': str(checkout), 'rules_file': str(rules_file), 'rules': rules}
+    document = rules.to_document() if rules is not None else None
+    return {'schema_version': RULES_SHOW_SCHEMA_VERSION, 'checkout': str(checkout), 'rules_file': str(rules_file), 'rules': document}
 
 
 def rules_list(learned: list[tuple[Path, Path, bool]]) -> dict[str, Any]:

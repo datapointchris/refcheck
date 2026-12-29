@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from refcheck.rules import Rules
 from refcheck.scan_scope import ScanScope
 from refcheck.suggestions import FileSuggestions
 
@@ -31,7 +32,7 @@ class TestFileSuggestions:
         (temp_dir / 'lib').mkdir()
         (temp_dir / 'lib' / 'utils.sh').touch()
 
-        similar = suggestions.find_similar_files('old/path/utils.sh', {})
+        similar = suggestions.find_similar_files('old/path/utils.sh', Rules())
 
         assert any('utils.sh' in s and 'basename match' in s for s in similar)
 
@@ -47,19 +48,19 @@ class TestFileSuggestions:
             (temp_dir / name).parent.mkdir(parents=True, exist_ok=True)
             (temp_dir / name).touch()
 
-        assert suggestions.find_similar_files('old/utils.sh', {}, 'bin/utils.sh') == expected
+        assert suggestions.find_similar_files('old/utils.sh', Rules(), 'bin/utils.sh') == expected
 
     def test_find_similar_files_name_variant(self, temp_dir, suggestions):
         (temp_dir / 'my-script.sh').touch()
 
-        similar = suggestions.find_similar_files('my_script.sh', {})
+        similar = suggestions.find_similar_files('my_script.sh', Rules())
 
         assert any('my-script.sh' in s and 'name variant' in s for s in similar)
 
     def test_find_similar_files_underscore_to_hyphen(self, temp_dir, suggestions):
         (temp_dir / 'some_file.py').touch()
 
-        similar = suggestions.find_similar_files('some-file.py', {})
+        similar = suggestions.find_similar_files('some-file.py', Rules())
 
         assert any('some_file.py' in s and 'name variant' in s for s in similar)
 
@@ -67,7 +68,7 @@ class TestFileSuggestions:
         (temp_dir / 'new' / 'path').mkdir(parents=True)
         (temp_dir / 'new' / 'path' / 'script.sh').touch()
 
-        rules = {'directory_mappings': {'old/path/': 'new/path/'}}
+        rules = Rules(directory_mappings={'old/path/': 'new/path/'})
         similar = suggestions.find_similar_files('old/path/script.sh', rules)
 
         assert any('new/path/script.sh' in s and 'known mapping' in s for s in similar)
@@ -75,7 +76,7 @@ class TestFileSuggestions:
     def test_find_similar_files_file_mapping(self, temp_dir, suggestions):
         (temp_dir / 'new-name.sh').touch()
 
-        rules = {'file_mappings': {'old-name.sh': 'new-name.sh'}}
+        rules = Rules(file_mappings={'old-name.sh': 'new-name.sh'})
         similar = suggestions.find_similar_files('path/old-name.sh', rules)
 
         assert any('new-name.sh' in s and 'known mapping' in s for s in similar)
@@ -84,6 +85,6 @@ class TestFileSuggestions:
         for i in range(10):
             (temp_dir / f'update{i}.sh').touch()
 
-        similar = suggestions.find_similar_files('update.sh', {})
+        similar = suggestions.find_similar_files('update.sh', Rules())
 
         assert len(similar) <= 5

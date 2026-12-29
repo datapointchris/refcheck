@@ -588,6 +588,9 @@ def check(
                     if moves_since
                     else moves_module.in_pre_commit_change(repo_root, include_bare_names=True)
                 )
+            except moves_module.UnknownRevision as error:
+                print_plain(unknown_revision_message(error.ref, moves_since, repo_root), file=sys.stderr)
+                raise typer.Exit(2) from error
             except moves_module.UnreadableChange as error:
                 print_plain(f'refcheck: git could not read the change, so no move in it was checked.\n{error}', file=sys.stderr)
                 raise typer.Exit(2) from error
@@ -911,6 +914,21 @@ def nothing_left_to_scan(narrowing: list[str], searched: Path | None, swept: boo
     if not searched_text:
         lines.append('Without --pattern or --name, the check reads only markdown and shell files.')
     return '\n'.join(lines)
+
+
+def unknown_revision_message(ref: str, moves_since: str | None, repo_root: Path) -> str:
+    """The refusal for a range end git resolves to no commit, naming where the ref came from and how to get it."""
+    if moves_since is not None and ref == moves_since:
+        source = f'--moves-since {ref}'
+    elif moves_since is None:
+        source = f'{ref}, the range end pre-commit exported as PRE_COMMIT_FROM_REF or PRE_COMMIT_TO_REF,'
+    else:
+        source = ref
+    return (
+        f'refcheck: {source} names no commit git knows in {repo_root}, so no move in the range was checked. '
+        "Fetch it, as in 'git fetch origin main', or 'git fetch --deepen' in a shallow clone, "
+        "or name a ref that 'git rev-parse --verify' resolves."
+    )
 
 
 def load_registries(registries: list[Path]) -> registry_module.Registry:

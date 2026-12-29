@@ -298,7 +298,8 @@ pre-push stage. Both export the range as `PRE_COMMIT_FROM_REF` and
 is how CI runs the same hook over a pushed branch.
 
 A range git cannot diff exits 2 rather than reading as no moves. A base commit a
-shallow clone never fetched is the usual case.
+shallow clone never fetched is the usual case. When a ref resolves to no
+commit, the refusal names the ref and the fetch that brings it.
 
 A renamed tool, subcommand, flag or environment variable is not a file git
 moves, so the hook never asks `--name`. Run it by hand when that change lands.

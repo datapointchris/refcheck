@@ -21,6 +21,14 @@ class UnreadableChange(Exception):
     """git could not diff the change, so no move in it can be known."""
 
 
+class UnknownRevision(UnreadableChange):
+    """A ref the range names resolves to no commit in this repository, such as a base a shallow clone never fetched."""
+
+    def __init__(self, ref: str):
+        super().__init__(f'{ref} names no commit in this repository')
+        self.ref = ref
+
+
 class Move:
     """A path that moved or went away, and where it went."""
 
@@ -80,8 +88,12 @@ def between(from_ref: str, to_ref: str, repo_root: Path, include_bare_names: boo
     """Renames and deletions between two refs.
 
     A shallow CI clone lacks the base commit. Reading that as no moves would
-    pass a check that never ran, so it raises UnreadableChange instead.
+    pass a check that never ran, so it raises UnreadableChange instead. A ref
+    that resolves to no commit raises UnknownRevision, decided by rev-parse's
+    exit status rather than by reading git's message.
     """
+    for ref in (from_ref, to_ref):
+        verify_commit(ref, repo_root)
     return read(['diff', '--diff-filter=RD', '-M', '--name-status', '-z', from_ref, to_ref], repo_root, include_bare_names)
 
 
@@ -97,6 +109,16 @@ def in_pre_commit_change(repo_root: Path, include_bare_names: bool = False) -> l
     if from_ref and to_ref:
         return between(from_ref, to_ref, repo_root, include_bare_names)
     return staged(repo_root, include_bare_names)
+
+
+def verify_commit(ref: str, repo_root: Path) -> None:
+    """Raise UnknownRevision where git resolves this ref to no commit."""
+    try:
+        git.run(['rev-parse', '--verify', '--quiet', '--end-of-options', f'{ref}^{{commit}}'], cwd=repo_root)
+    except subprocess.CalledProcessError as error:
+        raise UnknownRevision(ref) from error
+    except FileNotFoundError as error:
+        raise UnreadableChange('git is not installed') from error
 
 
 def read(diff_args: list[str], repo_root: Path, include_bare_names: bool = False) -> list[Move]:

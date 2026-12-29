@@ -115,8 +115,10 @@ class TestMovesSince:
         assert [(m.old, m.new) for m in found] == [('lib/helpers.sh', 'shared/helpers.sh')]
 
     def test_an_unknown_ref_raises_rather_than_reading_as_no_moves(self, temp_git_repo):
-        with pytest.raises(moves.UnreadableChange):
+        with pytest.raises(moves.UnknownRevision) as refused:
             moves.since('no-such-ref', temp_git_repo)
+
+        assert refused.value.ref == 'no-such-ref'
 
 
 def head(repo):

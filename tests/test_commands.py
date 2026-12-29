@@ -16,6 +16,7 @@ import pytest
 import typer
 import yaml
 
+from refcheck.main import ScanFlagOutsideCheck
 from refcheck.main import app
 
 REPO = Path(__file__).parent.parent
@@ -107,31 +108,33 @@ def test_the_pre_commit_hook_entry_fails_a_consumer_repo_holding_a_broken_source
     assert result.returncode == 1, result.stdout + result.stderr
 
 
-# The error panel draws a border down each side of the message and wraps it to
-# the terminal, so a long corrected call can arrive split across two rows.
-def error_text(result: subprocess.CompletedProcess) -> str:
-    return ' '.join(result.stderr.replace('│', ' ').replace('╭', ' ').replace('╰', ' ').split())
+def refusal(*args: str) -> Exception:
+    """The usage error the root command raises for this call, before any command runs."""
+    with pytest.raises(Exception) as refused:
+        typer.main.get_command(app).main(list(args), prog_name='refcheck', standalone_mode=False)
+    return refused.value
 
 
-def test_a_scan_flag_at_the_root_names_the_call_under_check(tmp_path):
-    """The scan flags belong to check, so refcheck refuses them and spells the call that runs them."""
-    result = run('--moves-since', 'origin/main', cwd=tmp_path)
+@pytest.mark.parametrize(
+    ('args', 'corrected_call'),
+    [
+        pytest.param(('--moves-since', 'origin/main'), ['refcheck', 'check', '--moves-since', 'origin/main'], id='the whole call'),
+        pytest.param(('--moves', 'rules', 'learn'), ['refcheck', 'check', '--moves'], id='only the flag beside a command'),
+    ],
+)
+def test_a_scan_flag_at_the_root_names_the_call_under_check(args, corrected_call):
+    """The scan flags belong to check, so refcheck refuses them and spells the call that runs them.
 
-    assert result.returncode == 2
-    assert '--moves-since belongs to check: refcheck check --moves-since origin/main' in error_text(result)
+    With a command in the call, the rest of it is not all check's, so only the flag is moved.
+    """
+    refused = refusal(*args)
+
+    assert isinstance(refused, ScanFlagOutsideCheck)
+    assert (refused.exit_code, refused.corrected_call) == (2, corrected_call)
 
 
-def test_a_scan_flag_beside_a_command_names_only_the_flag(tmp_path):
-    """With a command in the call, the rest of it is not all check's, so only the flag is moved."""
-    result = run('--moves', 'rules', 'learn', cwd=tmp_path)
+def test_a_flag_no_command_takes_gets_the_plain_refusal():
+    refused = refusal('--no-such-flag')
 
-    assert result.returncode == 2
-    assert '--moves belongs to check: refcheck check --moves' in error_text(result)
-    assert 'check --moves rules' not in error_text(result)
-
-
-def test_a_flag_no_command_takes_gets_the_plain_refusal(tmp_path):
-    result = run('--no-such-flag', cwd=tmp_path)
-
-    assert result.returncode == 2
-    assert 'belongs to check' not in error_text(result)
+    assert not isinstance(refused, ScanFlagOutsideCheck)
+    assert getattr(refused, 'exit_code', None) == 2

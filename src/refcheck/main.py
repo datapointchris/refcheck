@@ -254,6 +254,14 @@ CHECK_EPILOG = '\n\n'.join(
 )
 
 
+class ScanFlagOutsideCheck(NoSuchOption):
+    """A scan flag given ahead of any command, with the call that runs it under check."""
+
+    def __init__(self, option_name: str, corrected_call: list[str], ctx: Context):
+        self.corrected_call = corrected_call
+        super().__init__(option_name, message=f'{option_name} belongs to check: {shlex.join(corrected_call)}', ctx=ctx)
+
+
 class RootGroup(TyperGroup):
     """The root command, which points a scan flag given ahead of any command at check.
 
@@ -277,11 +285,7 @@ class RootGroup(TyperGroup):
             # its own, since then every argument in it is one of check's.
             commands = set(self.list_commands(ctx))
             rest = given if not commands.intersection(given) else [error.option_name]
-            raise NoSuchOption(
-                error.option_name,
-                message=f'{error.option_name} belongs to check: {ctx.command_path} check {shlex.join(rest)}',
-                ctx=ctx,
-            ) from error
+            raise ScanFlagOutsideCheck(error.option_name, [ctx.command_path, 'check', *rest], ctx) from error
 
 
 app = typer.Typer(

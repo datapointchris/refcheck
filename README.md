@@ -47,7 +47,7 @@ As a pre-commit hook, in `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/datapointchris/refcheck
-    rev: v3.2.11
+    rev: v3.2.12
     hooks:
       - id: refcheck
         args: [--moves]

@@ -23,6 +23,7 @@ class FileSuggestions:
         self._by_name: dict[str, list[Path]] | None = None
         self._characters: dict[str, int] | None = None
         self._bit_positions: dict[tuple[str, int], int] = {}
+        self._close: dict[str, list[str]] = {}
 
     def build_file_index(self) -> list[Path]:
         """Build index of all files in repo for suggestion matching."""
@@ -48,8 +49,12 @@ class FileSuggestions:
         `get_close_matches` drops a name sharing too few characters to reach the
         cutoff, but counts them again for every pair. Holding each name's
         characters as bits turns that count into one `&`, so only the names it
-        would have kept are handed to it, and the matches are the same.
+        would have kept are handed to it, and the matches are the same. Each
+        name is answered once, because one missing library is often cited from
+        many files.
         """
+        if basename in self._close:
+            return self._close[basename]
         if self._characters is None:
             self._characters = {name: self._character_bits(name) for name in self.files_named()}
         wanted = self._character_bits(basename)
@@ -58,7 +63,8 @@ class FileSuggestions:
             for name, characters in self._characters.items()
             if 2 * (wanted & characters).bit_count() / (len(basename) + len(name)) >= self.SIMILARITY_CUTOFF
         ]
-        return get_close_matches(basename, could_match, cutoff=self.SIMILARITY_CUTOFF)
+        self._close[basename] = get_close_matches(basename, could_match, cutoff=self.SIMILARITY_CUTOFF)
+        return self._close[basename]
 
     def _character_bits(self, name: str) -> int:
         """A name as a set of bits, one for each character and another for each repeat of it."""
@@ -81,7 +87,7 @@ class FileSuggestions:
                     files.append(rel_path)
         return sorted(files)
 
-    def find_similar_files(self, missing_path: str, rules: dict) -> list[str]:
+    def find_similar_files(self, missing_path: str, rules: dict, referring_file: str | None = None) -> list[str]:
         """
         Find files that might be renamed versions of missing_path.
 
@@ -90,11 +96,15 @@ class FileSuggestions:
         2. Transform variants (hyphen <-> underscore, case changes)
         3. Fuzzy matches using difflib
         4. Known mappings from rules file
+
+        `referring_file` is the repo-relative file holding the reference. A file
+        never sources or runs itself, so it is never offered, and it takes none
+        of the fuzzy step's slots.
         """
         by_name = self.files_named()
         basename = Path(missing_path).name
         suggestions = []
-        seen_paths: set[str] = set()
+        seen_paths: set[str] = {referring_file} if referring_file else set()
 
         def add_suggestion(path: str, reason: str):
             if path not in seen_paths:
@@ -140,6 +150,8 @@ class FileSuggestions:
         if len(suggestions) < 3:
             for m in self._close_names(basename):
                 if m != basename and m not in variants:
-                    add_suggestion(str(by_name[m][0]), 'similar name')
+                    first_other = next((f for f in by_name[m] if str(f) != referring_file), None)
+                    if first_other is not None:
+                        add_suggestion(str(first_other), 'similar name')
 
         return suggestions[:5]

@@ -268,7 +268,7 @@ class ReferenceChecker:
         self._found_files: dict[str | None, list[Path]] = {}
         self._lines: dict[Path, list[str] | None] = {}
         self._existing: dict[Path, bool] = {}
-        self._similar: dict[str, list[str]] = {}
+        self._similar: dict[tuple[str, str], list[str]] = {}
         self._repo_roots: dict[Path, Path] = {}
         self._assignments: dict[Path, dict[str, str]] = {}
         self._beside_the_name: tuple[Sequence[str], str, set[int]] | None = None
@@ -553,15 +553,17 @@ class ReferenceChecker:
         self._rules, self._rules_path, self.rules_unreadable = loaded.rules, loaded.path, loaded.unreadable
         return self._rules
 
-    def find_similar_files(self, missing_path: str) -> list[str]:
-        """Find files that might be renamed versions of missing_path.
+    def find_similar_files(self, missing_path: str, referring_file: Path) -> list[str]:
+        """Find files that might be renamed versions of missing_path, other than the file citing it.
 
-        Answered once per path, since the rules and the tree are fixed for the
-        run and one missing library is often cited from many scripts.
+        Answered once per path and citing file, since the rules and the tree
+        are fixed for the run. The fuzzy match behind it is answered once per
+        name, so one missing library cited from many scripts pays for it once.
         """
-        if missing_path not in self._similar:
-            self._similar[missing_path] = self._suggestions.find_similar_files(missing_path, self.load_rules())
-        return list(self._similar[missing_path])
+        key = (missing_path, str(referring_file))
+        if key not in self._similar:
+            self._similar[key] = self._suggestions.find_similar_files(missing_path, self.load_rules(), str(referring_file))
+        return list(self._similar[key])
 
     def reference_check_files(self) -> list[Path]:
         """Files whose source/script references get validated.
@@ -1567,7 +1569,7 @@ class ReferenceChecker:
                     continue
 
                 if not self.resolves(source_path):
-                    similar = self.find_similar_files(source_path)
+                    similar = self.find_similar_files(source_path, rel_path)
                     self.issues.append(
                         Issue(
                             file=rel_path,
@@ -1622,7 +1624,7 @@ class ReferenceChecker:
                         continue
 
                     if not self.resolves(script_path):
-                        similar = self.find_similar_files(script_path)
+                        similar = self.find_similar_files(script_path, rel_path)
                         self.issues.append(
                             Issue(
                                 file=rel_path,

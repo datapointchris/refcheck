@@ -35,6 +35,20 @@ class TestFileSuggestions:
 
         assert any('utils.sh' in s and 'basename match' in s for s in similar)
 
+    @pytest.mark.parametrize(
+        ('other_files', 'expected'),
+        [
+            pytest.param(['lib/utils.sh'], ['lib/utils.sh (basename match)'], id='another file left'),
+            pytest.param([], [], id='nothing else left'),
+        ],
+    )
+    def test_the_file_citing_the_reference_is_never_its_own_match(self, temp_dir, suggestions, other_files, expected):
+        for name in ['bin/utils.sh', *other_files]:
+            (temp_dir / name).parent.mkdir(parents=True, exist_ok=True)
+            (temp_dir / name).touch()
+
+        assert suggestions.find_similar_files('old/utils.sh', {}, 'bin/utils.sh') == expected
+
     def test_find_similar_files_name_variant(self, temp_dir, suggestions):
         (temp_dir / 'my-script.sh').touch()
 

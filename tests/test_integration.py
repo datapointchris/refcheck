@@ -596,6 +596,13 @@ class TestRules:
         assert not stale.exists()
         assert path.exists()
 
+    @pytest.mark.parametrize('command', ['show', 'clear'])
+    def test_a_named_checkout_that_is_not_there_and_holds_no_rules_is_refused(self, tmp_path, command):
+        """A mistyped path selects nothing, so reporting 'no rules' for it would read as an answer."""
+        result = run_refcheck('rules', command, str(tmp_path / 'never-a-checkout'), cwd=tmp_path)
+
+        assert (result.returncode, result.stdout) == (2, '')
+
 
 class TestLearnedRulesHint:
     """Rules feed the suggestion line, so the hint belongs where that line is empty."""

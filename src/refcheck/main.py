@@ -170,7 +170,8 @@ RULES_EPILOG = '\n\n'.join(
             '0: done, or there were no rules to show, list or clear.\n'
             '1: git could not read the rename history, or a rules file could not be read, written or deleted.\n'
             '2: a mistake in the command, a config file refcheck cannot take as written, or learn, '
-            'or show or clear with no checkout named, outside a git repository.'
+            'or show or clear with no checkout named, outside a git repository, or show or clear naming a '
+            'checkout that is not there and holds no rules.'
         ),
     ]
 )
@@ -770,8 +771,20 @@ CHECKOUT_HELP = "A checkout as 'refcheck rules list' prints it. Defaults to the 
 
 
 def checkout_or_exit(checkout: Path | None) -> Path:
+    """The checkout a rules command acts on, refusing a named one that selects nothing.
+
+    A checkout that is gone but still holds rules is accepted, because
+    'rules list' marks it and 'rules clear' naming it is how its rules go.
+    """
     if checkout is not None:
-        return Path(os.path.abspath(checkout))
+        named = Path(os.path.abspath(checkout))
+        if not named.exists() and not get_rules_path(named).exists():
+            print_plain(
+                f"refcheck: {named} is not there and holds no rules; 'refcheck rules list' prints every checkout that does.",
+                file=sys.stderr,
+            )
+            raise typer.Exit(2)
+        return named
     found = repository.root(Path.cwd())
     if found is None:
         print_plain(

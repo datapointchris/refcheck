@@ -114,8 +114,9 @@ Exit codes:
   be taken as given. A directory that is not there, a range git cannot diff and
   a config file refcheck cannot take as written are each refused this way. So
   are `--moves`, `--moves-since`, `rules learn`, and `rules show` or
-  `rules clear` with no checkout named, outside a git repository. The message
-  on stderr names which.
+  `rules clear` with no checkout named, outside a git repository. So are
+  `rules show` and `rules clear` naming a checkout that is not there and holds
+  no rules. The message on stderr names which.
 
 ## Which surface answers which question
 

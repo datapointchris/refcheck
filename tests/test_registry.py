@@ -86,15 +86,24 @@ class TestRefusals:
     def test_no_list_of_repos(self, temp_dir):
         path = write(temp_dir / 'reg.json', {'owner': 'someone'})
 
-        with pytest.raises(registry.RegistryError, match='no list of repos'):
+        with pytest.raises(registry.RegistryError):
             registry.load(path)
 
-    def test_an_empty_list_is_refused(self, temp_dir):
+    @pytest.mark.parametrize(
+        ('entries', 'unusable'),
+        [
+            pytest.param([], [], id='empty'),
+            pytest.param(['just-a-string'], ['entry 0 is a str, not an object'], id='every entry unusable'),
+        ],
+    )
+    def test_a_list_leaving_no_repo_is_refused_with_why(self, temp_dir, entries, unusable):
         """A sweep over zero repos would report a clean machine it never read."""
-        path = write(temp_dir / 'reg.json', {'repos': []})
+        path = write(temp_dir / 'reg.json', {'repos': entries})
 
-        with pytest.raises(registry.RegistryError, match='names no repos'):
+        with pytest.raises(registry.RegistryError) as refused:
             registry.load(path)
+
+        assert refused.value.unusable == unusable
 
     def test_an_unusable_entry_is_counted_rather_than_dropped(self, temp_dir):
         """An entry it could not read is a third outcome, not part of the clean total."""

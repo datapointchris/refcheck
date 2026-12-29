@@ -18,8 +18,20 @@ from pathlib import Path
 WEB_ADDRESS = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*://')
 
 
+# The shape `load` reads, for every error and help line that has to name it.
+REGISTRY_SHAPE = 'a JSON array of objects that each name a "path", or an object holding that array under "repos" or "stores"'
+
+
 class RegistryError(Exception):
-    """The named registry is not a registry, said so it can be acted on."""
+    """The named registry is not a registry, said so it can be acted on.
+
+    `unusable` holds why each entry could not be read, where entries were the
+    reason no repo was left.
+    """
+
+    def __init__(self, message: str, unusable: list[str] | None = None):
+        super().__init__(message)
+        self.unusable = unusable or []
 
 
 @dataclass(frozen=True)
@@ -122,6 +134,8 @@ def load(registry_path: Path) -> Registry:
         )
 
     if not repos:
+        if unusable:
+            raise RegistryError(f'{registry_path} names no repo refcheck can read: {"; ".join(unusable)}', unusable)
         raise RegistryError(f'{registry_path} names no repos')
 
     return Registry(repos=repos, unusable=unusable)

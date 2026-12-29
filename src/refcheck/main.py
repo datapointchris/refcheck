@@ -415,7 +415,10 @@ def check(
         list[Path] | None,
         typer.Option(
             '--registry',
-            help='Ask the same of every repo or store this registry lists, not just this one. Repeatable.',
+            help=(
+                'Ask the same of every repo or store this registry lists, not just this one. Repeatable. '
+                f'The registry is {registry_module.REGISTRY_SHAPE}.'
+            ),
             rich_help_panel='Pattern search',
         ),
     ] = None,
@@ -914,7 +917,7 @@ def load_registries(registries: list[Path]) -> registry_module.Registry:
     try:
         return registry_module.load_all(registries)
     except registry_module.RegistryError as error:
-        print_plain(f'refcheck: {error}. --registry takes a JSON file listing the repos to sweep.', file=sys.stderr)
+        print_plain(f'refcheck: {error}. --registry takes {registry_module.REGISTRY_SHAPE}.', file=sys.stderr)
         raise typer.Exit(2) from error
 
 

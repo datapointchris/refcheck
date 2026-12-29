@@ -79,12 +79,34 @@ select = [
 ignore = [
     "SIM108",  # ternary operator — often less readable
 ]
+# Every program refcheck starts is git, run through git.run, where a timeout, an
+# environment change or a test stub attaches once. banned-api below refuses a
+# direct start anywhere else. The files allowed one are named, each by itself.
+extend-select = ["TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"subprocess.run".msg = "Run git through refcheck.git.run."
+"subprocess.Popen".msg = "Run git through refcheck.git.run."
+"subprocess.call".msg = "Run git through refcheck.git.run."
+"subprocess.check_call".msg = "Run git through refcheck.git.run."
+"subprocess.check_output".msg = "Run git through refcheck.git.run."
+"os.system".msg = "Run git through refcheck.git.run."
 
 [tool.ruff.lint.isort]
 force-single-line = true
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
+# The door itself.
+"src/refcheck/git.py" = ["TID251"]
+# Tests that build git fixtures, or run the refcheck CLI as a user would.
+"tests/conftest.py" = ["TID251"]
+"tests/test_check_json.py" = ["TID251"]
+"tests/test_commands.py" = ["TID251"]
+"tests/test_integration.py" = ["TID251"]
+"tests/test_moves.py" = ["TID251"]
+"tests/test_suite_isolation.py" = ["TID251"]
+"tests/test_sweep.py" = ["TID251"]
 
 [tool.ruff.lint.flake8-import-conventions]
 banned-from = ["datetime", "pyspark.sql.functions", "pyspark.sql.types"]

@@ -130,7 +130,8 @@ test stub attaches, once.
 
 - **git** runs only through `git.run`. Each caller decides what a failure
   means for its own question. No other module imports `subprocess` to run a
-  program.
+  program. ruff's TID251 refuses a process start outside `git.py` and the
+  test files `pyproject.toml` names one by one.
 - **Which repository holds a path** is answered only by `repository.root`,
   which looks for the `.git` entry git's own discovery looks for. It needs no
   process, and inside a hook it answers about the directory asked rather than

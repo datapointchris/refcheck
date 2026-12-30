@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field
+from functools import cache
 from itertools import groupby
 from pathlib import Path
 from pathlib import PurePosixPath
@@ -104,6 +105,23 @@ def _trie_source(node: dict[str, dict]) -> str:
     if len(branches) == 1 and not ends_here:
         return branches[0]
     return '(?:' + '|'.join(branches) + ')' + ('?' if ends_here else '')
+
+
+@cache
+def _compiled_shapes(shapes_of: Callable[[str], NameShapes], name: str) -> NameShapes:
+    """A name's shapes, compiled once for the whole process.
+
+    A sweep builds a checker for each listed repo, and each one asks the same
+    names. A name compiles several patterns, and past a few hundred names they
+    outgrow `re`'s own cache, so each repo would compile every one again.
+    """
+    return shapes_of(name)
+
+
+def _first_word(name: str) -> str:
+    """The name's first word, which every shape of the name holds."""
+    words = name.split()
+    return words[0] if words else name
 
 
 def lines_in_blocks_matching(wanted: re.Pattern[str], lines: Sequence[str]) -> set[int]:
@@ -1247,9 +1265,16 @@ class ReferenceChecker:
         The rule is the same in this repo and in any other, because a renamed
         tool is stale wherever it is still named.
         """
-        shapes = [(shapes_of(name), name, description) for name, description in names.items()]
-        if not shapes:
+        if not names:
             return
+
+        # One search says whether a line holds any name's first word, which
+        # every shape of that name needs, so a line holding none costs about the
+        # same however many names there are. A line it matches is asked of each
+        # name, because one name can sit inside another and a search reports
+        # only one. A name's shapes are compiled only once a line holds it.
+        first_words = {name: _first_word(name) for name in names}
+        holds_any = any_of(first_words.values())
 
         for file_path in self.scanning(self.text_search_files()):
             lines = self.lines_of(file_path, keep=False)
@@ -1262,7 +1287,15 @@ class ReferenceChecker:
                 continue
 
             for line_num, line, kind in self.classified_lines(file_path, lines):
-                present = [(shape, name, description) for shape, name, description in shapes if shape.could_be_on(line)]
+                if holds_any.search(line) is None:
+                    continue
+                present = []
+                for name, description in names.items():
+                    if first_words[name] not in line:
+                        continue
+                    shape = _compiled_shapes(shapes_of, name)
+                    if shape.could_be_on(line):
+                        present.append((shape, name, description))
                 if not present:
                     continue
                 asked = unjudged(line)

@@ -247,8 +247,7 @@ CHECK_EPILOG = '\n\n'.join(
             'tool from the English word it may also be, so a name in running prose is left for you to '
             'find. A hyphenated name and an environment variable are the exceptions: English rarely writes '
             'either, so the whole word counts on every line. A subcommand that kept the old name in the tool '
-            'that absorbed it is reported too: read those hits, and exclude them in that repo’s config. The --name section of the refcheck '
-            'README lists every shape for a tool, a subcommand and a flag.'
+            'that absorbed it is reported too: read those hits, and exclude them in that repo’s config.'
         ),
     ]
 )

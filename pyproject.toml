@@ -46,6 +46,12 @@ pretty = true
 check_untyped_defs = true
 warn_return_any = false
 
+# hatchling is installed only in the isolated build environment that runs
+# hatch_build.py.
+[[tool.mypy.overrides]]
+module = ["hatchling.*"]
+ignore_missing_imports = true
+
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -99,8 +105,10 @@ force-single-line = true
 "__init__.py" = ["F401"]
 # The door itself.
 "src/refcheck/git.py" = ["TID251"]
-# Tests that build git fixtures, or run the refcheck CLI as a user would.
+# Tests that build git fixtures, build the package, or run the refcheck CLI as
+# a user would.
 "tests/conftest.py" = ["TID251"]
+"tests/test_build_version.py" = ["TID251"]
 "tests/test_check_json.py" = ["TID251"]
 "tests/test_commands.py" = ["TID251"]
 "tests/test_integration.py" = ["TID251"]
@@ -142,19 +150,23 @@ commit_message = "build(release): {version}"
 typeCheckingMode = "standard"
 analyzeUnannotatedFunctions = true  # or pylance stops analyzing in vscode
 
+# pre-commit builds this hook inside the commit that first uses it, with that
+# repo's GIT_DIR and GIT_INDEX_FILE still exported. hatch_build.py removes
+# them and reads the version through uv-dynamic-versioning, so git describes
+# this checkout rather than the committing repo.
 [tool.hatch.version]
-source = "uv-dynamic-versioning"
+source = "code"
+path = "hatch_build.py"
+expression = "version_of_this_checkout()"
 
 [tool.uv-dynamic-versioning]
 style = "semver"
-# pre-commit builds this hook inside the commit that first uses it, with that
-# repo's GIT_INDEX_FILE still exported. git then cannot read this checkout, so
-# the build needs a version that does not come from git.
+# A checkout git cannot read, such as one with no history, takes this version.
 fallback-version = "0.0.0"
 
 # A new commit or tag changes the version, so it has to invalidate uv's cache.
 [tool.uv]
-cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
+cache-keys = [{ file = "pyproject.toml" }, { file = "hatch_build.py" }, { git = { commit = true, tags = true } }]
 
 [tool.forge]
 # Keys the shared toolchain standard owns, written by its generator.
@@ -203,4 +215,4 @@ build-backend = "hatchling.build"
 packages = ["src/refcheck"]
 
 [tool.hatch.build.targets.sdist]
-only-include = ["src/refcheck", "README.md"]
+only-include = ["src/refcheck", "README.md", "hatch_build.py"]

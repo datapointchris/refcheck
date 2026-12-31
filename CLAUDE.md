@@ -256,7 +256,11 @@ generator.
 shared reusable workflow. There is no changelog file. Release notes live in the
 GitHub release body. The release tag is the version: hatchling reads it through
 uv-dynamic-versioning at build time, and `refcheck --version` reads the
-installed metadata through `importlib.metadata`.
+installed metadata through `importlib.metadata`. The read goes through
+`hatch_build.py`, which removes every `GIT_` variable first. pre-commit builds
+the hook inside a commit, where git exports the committing repo's `GIT_DIR`,
+and git would otherwise describe that repo. `tests/test_build_version.py`
+builds the wheel with each variable pointed at another repo.
 
 The release rewrites the `rev:` line in the README's pre-commit example, so
 that pin is never bumped by hand. A consumer pins a rev, so a change to

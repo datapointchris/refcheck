@@ -32,6 +32,12 @@ no word in capitals joined by an underscore. The whole word counts on every line
 a reader's `$OLD_NAME`, a YAML key and `OLD_NAME=value` in prose are all found. A
 longer variable holding it, `MY_OLD_NAME`, is another name.
 
+A code identifier is a third: a word joined by an underscore, `old_name`, or one
+with a capital after a lowercase letter or a digit, `oldName` or `OldName`. English
+writes neither, and code names one in shapes no list here reaches, such as a call
+`store.OldName(row)` or a key `old_name=1`. So the whole word counts on every line.
+A longer identifier holding it, `OldNameTwo`, is another name.
+
 A subcommand may join segments with `:`, the way a task runner or a package
 manager namespaces its scripts (`task feed:pull`). A longer name opening on it,
 `task feed:pull:all`, is a different subcommand, and so is `task feed:pull` to
@@ -75,6 +81,9 @@ HYPHENATED = re.compile(r'\w-\w')
 # Capitals joined by an underscore, which only an identifier takes.
 ENVIRONMENT_VARIABLE = re.compile(r'[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+')
 
+# One word holding an underscore, or a capital after a lowercase letter or a digit, as only code writes.
+CODE_IDENTIFIER = re.compile(r'\w*(?:_\w|[a-z0-9][A-Z])\w*')
+
 # What stands ahead of a possessive that means the English noun.
 DETERMINERS = ('the', 'a', 'an', 'this', 'that', 'each', 'every', 'one', 'my', 'our', 'your', 'his', 'her', 'its', 'their')
 
@@ -102,8 +111,8 @@ class NameShapes:
         words = name.split()
         if len(words) > 1:
             return cls.of_command(words)
-        if ENVIRONMENT_VARIABLE.fullmatch(name):
-            return cls.of_environment_variable(name)
+        if ENVIRONMENT_VARIABLE.fullmatch(name) or CODE_IDENTIFIER.fullmatch(name):
+            return cls.of_whole_word(name)
         return cls.of_word(name, directory=True)
 
     @classmethod
@@ -115,7 +124,8 @@ class NameShapes:
         return cls.of_word(filename, directory=False)
 
     @classmethod
-    def of_environment_variable(cls, name: str) -> 'NameShapes':
+    def of_whole_word(cls, name: str) -> 'NameShapes':
+        """The shapes for an environment variable or a code identifier: the whole word on every line."""
         whole = re.compile(rf'(?<!\w){re.escape(name)}(?!\w)')
         return cls(anywhere=whole, in_code=whole, in_shell=whole, words=(name,))
 

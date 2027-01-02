@@ -133,6 +133,22 @@ class TestAnEnvironmentVariable:
         assert not ENVIRONMENT_VARIABLE.names_it('MY_OLD_NAME=1 OLD_NAME_TWO=2', LineKind.SHELL)
 
 
+class TestACodeIdentifier:
+    @pytest.mark.parametrize(
+        ('name', 'line', 'kind'),
+        [
+            ('OldName', '\tif r.OldName(model, at) && !skip(r) {', LineKind.ANOTHER_LANGUAGE),
+            ('oldName', 'The gate calls oldName before each run.', LineKind.PROSE),
+            ('old_name', '    held = row.get("old_name", 0) + 1', LineKind.ANOTHER_LANGUAGE),
+        ],
+    )
+    def test_counts_on_every_line(self, name, line, kind):
+        assert NameShapes.of(name).names_it(line, kind)
+
+    def test_a_longer_identifier_holding_it_stays_silent(self):
+        assert not NameShapes.of('OldName').names_it('r.OldNameTwo() + r.MyOldName()', LineKind.ANOTHER_LANGUAGE)
+
+
 COMMAND = NameShapes.of('tool oldsub')
 
 

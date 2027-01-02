@@ -127,7 +127,7 @@ Exit codes:
 | What still names the paths I just moved | `check --moves` | the renames and deletions staged in git, then every file |
 | What still names the paths this branch moved | `check --moves-since <base>` | git's renames and deletions since `<base>`, then every file |
 | What still names an old path I type in | `check --pattern` | every file, each hit resolved on disk |
-| Where is a renamed tool, subcommand, flag or environment variable still named | `check --name` | every file, judged by the shape of the line |
+| Where is a renamed tool, subcommand, flag, environment variable or code identifier still named | `check --name` | every file, judged by the shape of the line |
 | What did a move or a rename break in other repos | `--registry` beside any of the three | every repo the registry lists |
 | What will a run resolve, and from which layer | `config show` | the user config, the repo config and the built-ins |
 | What did a missing file probably become | `rules learn` | git's rename history |
@@ -301,7 +301,7 @@ A range git cannot diff exits 2 rather than reading as no moves. A base commit a
 shallow clone never fetched is the usual case. When a ref resolves to no
 commit, the refusal names the ref and the fetch that brings it.
 
-A renamed tool, subcommand, flag or environment variable is not a file git
+A renamed tool, subcommand, flag, environment variable or code identifier is not a file git
 moves, so the hook never asks `--name`. Run it by hand when that change lands.
 
 ## `--pattern` — a hit whose path is on disk is listed, never reported
@@ -365,6 +365,7 @@ sweep for the narrowest form that the rename left behind.
 ```bash
 refcheck check --name oldtool --desc "now newtool"   # a renamed or removed tool
 refcheck check --name OLD_NAME                       # a renamed or removed environment variable
+refcheck check --name OldName                        # a renamed or removed function, field or key
 refcheck check --name "tool oldsub"                  # a subcommand, once per subcommand
 refcheck check --name "tool --oldflag"               # a root flag that moved or went away
 refcheck check --name "tool sub --oldflag"           # a subcommand's flag, once per subcommand that carried it
@@ -411,6 +412,12 @@ comments included, because English writes no word in capitals joined by an
 underscore. So `$OLD_NAME`, a YAML key and `OLD_NAME=value` in a sentence are all
 reported. A longer variable holding it, `MY_OLD_NAME`, is not. A variable of one
 word, such as `MACHINE`, takes a tool's shapes.
+
+**A code identifier** counts as a whole word on every line too. It is a word
+joined by an underscore, `old_name`, or one with a capital after a lowercase
+letter or a digit, `oldName` or `OldName`. Code names one in a call, a field
+access or a key, and English writes none of them. A longer identifier holding
+it, `OldNameTwo`, is not reported.
 
 **A subcommand** can also be an English phrase, so its shapes depend on the
 line:

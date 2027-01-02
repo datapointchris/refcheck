@@ -59,8 +59,8 @@ HELP = (
     '\n\n'
     'Moved, renamed or deleted a file: run [b]refcheck check --moves[/b] before committing, and '
     '[b]refcheck check --moves-since origin/main[/b] over a branch. Renamed or removed a tool, a '
-    'subcommand, a flag or an environment variable: run [b]refcheck check --name[/b] with the old name once the change lands, '
-    'since git records no such move for --moves to read.'
+    'subcommand, a flag, an environment variable or a code identifier: run [b]refcheck check --name[/b] '
+    'with the old name once the change lands, since git records no such move for --moves to read.'
     '\n\n'
     '--pattern looks for a path and matches inside longer words, which is right for a moved file; '
     '--name looks for a tool, a subcommand, a flag or a variable only where it stands as a name, which is right '
@@ -188,6 +188,7 @@ CHECK_EPILOG = '\n\n'.join(
             'listed repo holds a file of that name.\n'
             'Renamed or removed a tool: --name oldtool.\n'
             'Renamed or removed an environment variable: --name OLD_NAME.\n'
+            'Renamed or removed a function, a field or a key: --name OldName or --name old_name.\n'
             'Renamed, moved or removed a subcommand: --name "tool oldsub", once per subcommand.\n'
             'Moved a flag under a subcommand, renamed or removed it: --name "tool --oldflag", or '
             '--name "tool sub --oldflag" for a subcommand\'s flag, once per flag.\n'
@@ -245,9 +246,10 @@ CHECK_EPILOG = '\n\n'.join(
             'segment or a shell command, and which shapes count depends on whether the line is prose, '
             'code or config, or shell. The bare word in a sentence is not one, because nothing tells the '
             'tool from the English word it may also be, so a name in running prose is left for you to '
-            'find. A hyphenated name and an environment variable are the exceptions: English rarely writes '
-            'either, so the whole word counts on every line. A subcommand that kept the old name in the tool '
-            'that absorbed it is reported too: read those hits, and exclude them in that repo’s config.'
+            'find. A hyphenated name, an environment variable and a code identifier such as OldName or old_name are '
+            'the exceptions: English rarely writes one, so the whole word counts on every line. '
+            'A subcommand that kept the old name in the tool that absorbed it is reported too: '
+            'read those hits, and exclude them in that repo’s config.'
         ),
     ]
 )
@@ -407,9 +409,9 @@ def check(
         typer.Option(
             '--name',
             help=(
-                "A tool's or an environment variable's old name, or a tool and its old subcommand or "
-                "flag, reported wherever it is still named, e.g. 'oldtool', 'OLD_NAME', 'tool oldsub' "
-                "or 'tool --oldflag'. One per run."
+                'The old name of a tool, an environment variable or a code identifier, or a tool and its old '
+                "subcommand or flag, reported wherever it is still named, e.g. 'oldtool', 'OLD_NAME', "
+                "'OldName', 'tool oldsub' or 'tool --oldflag'. One per run."
             ),
             rich_help_panel='Pattern search',
         ),
